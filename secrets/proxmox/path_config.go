@@ -7,6 +7,7 @@ import (
 	"crypto/x509"
 	"encoding/pem"
 	"fmt"
+	"net/http"
 	"net/url"
 	"strings"
 	"time"
@@ -31,14 +32,45 @@ func pathConfig(b *backend) *framework.Path {
 			"token_id":     {Type: framework.TypeString, Description: "Dedicated management token ID: user@realm!token."},
 			"token_secret": {Type: framework.TypeString, Description: "Management token secret; write-only.", DisplayAttrs: &framework.DisplayAttributes{Sensitive: true}},
 			"ca_cert":      {Type: framework.TypeString, Description: "Optional PEM CA certificates in addition to system roots."},
-			"timeout":      {Type: framework.TypeDurationSecond, Default: 30, Description: "Request timeout, between 1s and 5m."},
+			"timeout":      {Type: framework.TypeDurationSecond, Default: 30, Description: "Request timeout, between 1s and 30s."},
 		},
 		Operations: map[logical.Operation]framework.OperationHandler{
-			logical.ReadOperation:   &framework.PathOperation{Callback: b.configRead},
-			logical.UpdateOperation: &framework.PathOperation{Callback: b.configWrite, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true},
+			logical.ReadOperation: &framework.PathOperation{
+				Callback:     b.configRead,
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "read-config"},
+				Responses: map[int][]framework.Response{
+					http.StatusOK: {{Description: "Non-secret connection settings.", Fields: map[string]*framework.FieldSchema{
+						"endpoint": {Type: framework.TypeString, Description: "HTTPS Proxmox API endpoint."},
+						"token_id": {Type: framework.TypeString, Description: "Management token identifier."},
+						"ca_cert":  {Type: framework.TypeString, Description: "Configured PEM CA certificates."},
+						"timeout":  {Type: framework.TypeInt, Description: "Request timeout in seconds."},
+					}}},
+					http.StatusNoContent: {{Description: "Configuration is not set."}},
+				},
+			},
+			logical.UpdateOperation: &framework.PathOperation{
+				Callback: b.configWrite, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "update-config"},
+				Responses:    map[int][]framework.Response{http.StatusNoContent: {{Description: "Configuration saved."}}},
+			},
+			logical.CreateOperation: &framework.PathOperation{
+				Callback: b.configWrite, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "create-config"},
+				Responses:    map[int][]framework.Response{http.StatusNoContent: {{Description: "Configuration saved."}}},
+			},
 		},
-		HelpSynopsis: "Configure the engine's private management credential.",
+		HelpSynopsis:    "Configure the engine's private management credential.",
+		HelpDescription: "Store the HTTPS endpoint and management token used for provider operations. Reads return connection settings without the token secret.",
+		DisplayAttrs:    &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationSuffix: "config"},
+		ExistenceCheck:  b.configExists,
 	}
+}
+
+func (b *backend) configExists(ctx context.Context, req *logical.Request, _ *framework.FieldData) (bool, error) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	cfg, err := readConfig(ctx, req.Storage)
+	return cfg != nil, err
 }
 
 func readConfig(ctx context.Context, s logical.Storage) (*config, error) {
@@ -166,8 +198,8 @@ func (c *config) validate() error {
 	if c.TokenSecret == "" || strings.ContainsAny(c.TokenSecret, "\r\n") {
 		return fmt.Errorf("token_secret must be nonempty and contain no line breaks")
 	}
-	if c.Timeout < time.Second || c.Timeout > 5*time.Minute {
-		return fmt.Errorf("timeout must be between 1s and 5m")
+	if c.Timeout < time.Second || c.Timeout > 30*time.Second {
+		return fmt.Errorf("timeout must be between 1s and 30s")
 	}
 	certificates := []byte(strings.TrimSpace(c.CACert))
 	for len(certificates) > 0 {

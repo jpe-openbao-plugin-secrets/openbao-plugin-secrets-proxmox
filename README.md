@@ -13,18 +13,17 @@ timestamp: 2026-10-03T16:52:45Z
 [license-badge]: https://img.shields.io/badge/license-Apache%202.0-blue.svg
 [license]: LICENSE
 
-This project implements dynamic credentials and Gate 3 rotation. It provides a
+This project implements dynamic credentials and token rotation. It provides a
 multiplexed OpenBao plugin, validated connection configuration, role storage,
 and renewable leased API tokens. Reading `creds/<name>` creates a
 privilege-separated token with its own ACL. OpenBao lease revocation and
 expiry delete the token. Writing a role performs validation without creating
 Proxmox resources.
 
-See the [implementation plan](docs/implementation-plan.md) for phase boundaries
-and acceptance gates. Local OpenBao tests use a TLS API fixture. Live Proxmox
-VE 9 acceptance remains pending, so Gate 2 is not yet accepted. Gate 3
-management and static-token rotation are available for local testing under
-the implementation exception. This is not a production release.
+The [API reference](docs/api.md) describes every engine path. The
+[permissions guide](docs/permissions.md) lists the Proxmox privileges the
+management token needs. Local tests use TLS fixtures; the live Proxmox
+acceptance test is opt-in through `BAO_ACC=1`.
 
 ## Build and test
 
@@ -49,9 +48,7 @@ bao secrets enable -path=proxmox openbao-plugin-secrets-proxmox
 
 This uses the OpenBao [plugin registration interface](https://openbao.org/docs/plugins/).
 The checksum identifies the locally built binary; it is not a release signature.
-The plugin reports the module version that Go stamps into the binary. A build
-from a tagged commit reports its tag; a build without version information
-reports none.
+The release build sets the version reported by the plugin.
 
 ## Usage
 

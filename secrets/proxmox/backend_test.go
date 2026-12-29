@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openbao/openbao/sdk/v2/framework"
 	"github.com/openbao/openbao/sdk/v2/logical"
 )
 
@@ -26,6 +27,7 @@ type pveFixture struct {
 	fail      bool
 	ceiling   bool
 	propagate bool
+	oversized bool
 	requests  int
 	secret    string
 }
@@ -54,6 +56,10 @@ func newFixture(t *testing.T, secret string) *pveFixture {
 		var data interface{}
 		switch r.URL.Path {
 		case "/api2/json/version":
+			if f.oversized {
+				_, _ = fmt.Fprint(w, strings.Repeat("x", maxPVEAnswer+1))
+				return
+			}
 			data = map[string]string{"version": f.version, "release": "9.0"}
 		case "/api2/json/access/users/manager@pve", "/api2/json/access/users/reader@pve":
 			data = map[string]interface{}{"enable": 1}
@@ -140,6 +146,146 @@ func requireError(t *testing.T, resp *logical.Response, secret string) {
 
 func roleData() map[string]interface{} {
 	return map[string]interface{}{"user": "reader@pve", "pve_role": "PVEAuditor", "acl_path": "/vms", "ttl": "15m", "max_ttl": "1h"}
+}
+
+// TestPathsComplete checks that every path carries what the API documentation and policies need.
+func TestPathsComplete(t *testing.T) {
+	b, _ := newTestBackend(t)
+	for _, p := range b.Paths {
+		t.Run(p.Pattern, func(t *testing.T) {
+			if p.HelpSynopsis == "" || p.HelpDescription == "" {
+				t.Error("synopsis or description is missing")
+			}
+			if p.DisplayAttrs == nil || p.DisplayAttrs.OperationPrefix == "" {
+				t.Error("operation name is missing")
+			}
+			for name, field := range p.Fields {
+				if field.Description == "" {
+					t.Errorf("field %q has no description", name)
+				}
+			}
+			for op, handler := range p.Operations {
+				if len(handler.Properties().Responses) == 0 {
+					t.Errorf("operation %q declares no response", op)
+				}
+			}
+			if p.Operations[logical.DeleteOperation] != nil && (p.Operations[logical.CreateOperation] == nil || p.ExistenceCheck == nil) {
+				t.Error("a stored object needs a create operation and an existence check")
+			}
+			if p.Operations[logical.ListOperation] != nil && (p.Fields["after"] == nil || p.Fields["limit"] == nil) {
+				t.Error("the list is not paged")
+			}
+		})
+	}
+}
+
+func TestObjectExistenceChecks(t *testing.T) {
+	b, s := newTestBackend(t)
+	ctx := context.Background()
+	type check struct {
+		path   *framework.Path
+		key    string
+		data   map[string]interface{}
+		object interface{}
+	}
+	var configPath, rolePath, staticPath *framework.Path
+	for _, path := range b.Paths {
+		if path.Pattern == "config$" {
+			configPath = path
+		}
+		if strings.HasPrefix(path.Pattern, "roles/") {
+			rolePath = path
+		}
+		if strings.HasPrefix(path.Pattern, "static-roles/") && strings.Contains(path.Pattern, "(?P<name>") {
+			staticPath = path
+		}
+	}
+	checks := []check{
+		{path: configPath, key: "config", object: &config{Endpoint: "https://pve.example.test/api2/json", TokenID: "manager@pve!engine", TokenSecret: "fixture", Timeout: 30 * time.Second}},
+		{path: rolePath, key: "roles/reader", data: map[string]interface{}{"name": "reader"}, object: &role{}},
+		{path: staticPath, key: staticPrefix + "reader", data: map[string]interface{}{"name": "reader"}, object: &staticRole{}},
+	}
+	for _, check := range checks {
+		if check.path == nil || check.path.ExistenceCheck == nil {
+			t.Fatal("object path has no existence check")
+		}
+		fieldData := &framework.FieldData{Raw: check.data, Schema: check.path.Fields}
+		exists, err := check.path.ExistenceCheck(ctx, &logical.Request{Storage: s}, fieldData)
+		if err != nil || exists {
+			t.Fatalf("object %s existed before storage: %v", check.key, err)
+		}
+		entry, err := logical.StorageEntryJSON(check.key, check.object)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Put(ctx, entry); err != nil {
+			t.Fatal(err)
+		}
+		exists, err = check.path.ExistenceCheck(ctx, &logical.Request{Storage: s}, fieldData)
+		if err != nil || !exists {
+			t.Fatalf("object %s was absent after storage: %v", check.key, err)
+		}
+	}
+}
+
+func TestRoleListStartsAfterName(t *testing.T) {
+	b, s := newTestBackend(t)
+	ctx := context.Background()
+	for _, name := range []string{"alpha", "bravo", "charlie"} {
+		entry, err := logical.StorageEntryJSON("roles/"+name, &role{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Put(ctx, entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resp := request(t, b, s, logical.ListOperation, "roles", map[string]interface{}{"after": "alpha", "limit": 1})
+	keys, ok := resp.Data["keys"].([]string)
+	if !ok || len(keys) != 1 || keys[0] != "bravo" {
+		t.Fatalf("unexpected page after alpha: %#v", resp.Data["keys"])
+	}
+}
+
+func TestConcurrentRoleUpdatesPreserveFields(t *testing.T) {
+	f := newFixture(t, "test-management-secret-A")
+	b, s := newTestBackend(t)
+	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "config", f.configData()))
+	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "roles/reader", roleData()))
+
+	results := make(chan error, 2)
+	for _, data := range []map[string]interface{}{{"ttl": "20m"}, {"max_ttl": "2h"}} {
+		go func(data map[string]interface{}) {
+			resp, err := b.HandleRequest(context.Background(), &logical.Request{Operation: logical.UpdateOperation, Path: "roles/reader", Storage: s, Data: data})
+			if err != nil {
+				results <- err
+				return
+			}
+			if resp != nil && resp.IsError() {
+				results <- fmt.Errorf("role update returned an error")
+				return
+			}
+			results <- nil
+		}(data)
+	}
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	resp := request(t, b, s, logical.ReadOperation, "roles/reader", nil)
+	if resp.Data["ttl"] != 1200 || resp.Data["max_ttl"] != 7200 {
+		t.Fatalf("concurrent updates lost a role field: %#v", resp.Data)
+	}
+}
+
+func TestPVEAnswerAboveOneMiBIsRejected(t *testing.T) {
+	f := newFixture(t, "test-management-secret-A")
+	f.mu.Lock()
+	f.oversized = true
+	f.mu.Unlock()
+	b, s := newTestBackend(t)
+	requireError(t, request(t, b, s, logical.UpdateOperation, "config", f.configData()), f.secret)
 }
 
 func TestConfigSecretAndFailedUpdate(t *testing.T) {

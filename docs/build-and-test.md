@@ -24,5 +24,15 @@ active node, lost Proxmox answers, and late storage errors. The opt-in OpenBao t
 the plugin in an isolated, loopback-only development server. It exercises
 issuance, renewal, revocation, automatic expiry, parent-token revocation, and
 static credential reads and replacement, and two independent mounts against
-TLS fixtures. These checks do not establish
-live Proxmox behavior.
+TLS fixtures. These checks do not contact a real Proxmox node.
+
+The live acceptance test is skipped unless `BAO_ACC=1`. It requires
+`PROXMOX_ENDPOINT`, `PROXMOX_TOKEN_ID`, and `PROXMOX_TOKEN_SECRET`; optional
+`PROXMOX_CA_CERT` supplies an additional CA certificate. Run it with:
+
+```sh
+BAO_ACC=1 go test ./secrets/proxmox -run '^TestAcceptance$' -v
+```
+
+The test creates a short-lived user role and token, checks token access, revokes
+the lease, confirms access is denied, and cleans up the created resources.

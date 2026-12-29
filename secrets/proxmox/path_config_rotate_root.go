@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -27,9 +28,17 @@ func pathConfigRotateRoot(b *backend) *framework.Path {
 	return &framework.Path{
 		Pattern: "config/rotate-root$",
 		Operations: map[logical.Operation]framework.OperationHandler{
-			logical.UpdateOperation: &framework.PathOperation{Callback: b.rotateRoot, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true},
+			logical.UpdateOperation: &framework.PathOperation{
+				Callback: b.rotateRoot, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "rotate-root-token"},
+				Responses: map[int][]framework.Response{http.StatusOK: {{Description: "The replacement management token identifier.", Fields: map[string]*framework.FieldSchema{
+					"token_id": {Type: framework.TypeString, Description: "Replacement management token identifier."},
+				}}}},
+			},
 		},
-		HelpSynopsis: "Privately replace the dedicated management token and retire its predecessor.",
+		HelpSynopsis:    "Privately replace the dedicated management token and retire its predecessor.",
+		HelpDescription: "Create and verify a replacement for the engine's dedicated management token. This requires a valid configured token and returns the new token ID.",
+		DisplayAttrs:    &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationSuffix: "rotate-root"},
 	}
 }
 

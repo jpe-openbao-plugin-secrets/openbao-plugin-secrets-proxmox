@@ -5,6 +5,7 @@ package proxmox
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strings"
 	"time"
@@ -34,20 +35,64 @@ func pathsRoles(b *backend) []*framework.Path {
 	return []*framework.Path{
 		{
 			Pattern: "roles/?$",
-			Operations: map[logical.Operation]framework.OperationHandler{
-				logical.ListOperation: &framework.PathOperation{Callback: b.rolesList},
+			Fields: map[string]*framework.FieldSchema{
+				"after": {Type: framework.TypeString, Description: "Name after which the list starts."},
+				"limit": {Type: framework.TypeInt, Description: "How many names at most, all if not set."},
 			},
-			HelpSynopsis: "List credential role definitions.",
+			Operations: map[logical.Operation]framework.OperationHandler{
+				logical.ListOperation: &framework.PathOperation{
+					Callback:     b.rolesList,
+					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "list-roles"},
+					Responses: map[int][]framework.Response{http.StatusOK: {{Description: "Names of configured dynamic credential roles.", Fields: map[string]*framework.FieldSchema{
+						"keys": {Type: framework.TypeStringSlice, Description: "Role names."},
+					}}}},
+				},
+			},
+			HelpSynopsis:    "List credential role definitions.",
+			HelpDescription: "List configured dynamic credential role names. Use after and limit to page through names.",
+			DisplayAttrs:    &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationSuffix: "roles"},
 		},
 		{
 			Pattern: "roles/" + framework.GenericNameRegex("name") + "$",
 			Fields:  roleFields(),
 			Operations: map[logical.Operation]framework.OperationHandler{
-				logical.ReadOperation:   &framework.PathOperation{Callback: b.roleRead},
-				logical.UpdateOperation: &framework.PathOperation{Callback: b.roleWrite, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true},
-				logical.DeleteOperation: &framework.PathOperation{Callback: b.roleDelete, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true},
+				logical.ReadOperation: &framework.PathOperation{
+					Callback:     b.roleRead,
+					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "read-role"},
+					Responses: map[int][]framework.Response{
+						http.StatusOK: {{Description: "Dynamic credential role settings.", Fields: map[string]*framework.FieldSchema{
+							"user":             {Type: framework.TypeString, Description: "PVE token owner, user@realm."},
+							"auto_create_user": {Type: framework.TypeBool, Description: "Whether issuance may create a missing PVE user."},
+							"pve_role":         {Type: framework.TypeString, Description: "Existing PVE role."},
+							"privileges":       {Type: framework.TypeCommaStringSlice, Description: "Privileges for a managed role."},
+							"acl_path":         {Type: framework.TypeString, Description: "Absolute PVE ACL path."},
+							"propagate":        {Type: framework.TypeBool, Description: "Whether the ACL applies to child paths."},
+							"ttl":              {Type: framework.TypeDurationSecond, Description: "Default lease duration in seconds."},
+							"max_ttl":          {Type: framework.TypeDurationSecond, Description: "Maximum lease duration in seconds."},
+						}}},
+						http.StatusNoContent: {{Description: "The named role does not exist."}},
+					},
+				},
+				logical.UpdateOperation: &framework.PathOperation{
+					Callback: b.roleWrite, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
+					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "update-role"},
+					Responses:    map[int][]framework.Response{http.StatusNoContent: {{Description: "Role settings saved."}}},
+				},
+				logical.CreateOperation: &framework.PathOperation{
+					Callback: b.roleWrite, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
+					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "create-role"},
+					Responses:    map[int][]framework.Response{http.StatusNoContent: {{Description: "Role settings saved."}}},
+				},
+				logical.DeleteOperation: &framework.PathOperation{
+					Callback: b.roleDelete, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
+					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "delete-role"},
+					Responses:    map[int][]framework.Response{http.StatusNoContent: {{Description: "Role deleted."}}},
+				},
 			},
-			HelpSynopsis: "Define a privilege-separated credential role. Provisioning occurs at credential issuance.",
+			HelpSynopsis:    "Define a privilege-separated credential role. Provisioning occurs at credential issuance.",
+			HelpDescription: "Store the user, privilege and lease settings for dynamic credentials. This requires a configured management connection and returns the settings on read.",
+			DisplayAttrs:    &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationSuffix: "role"},
+			ExistenceCheck:  b.roleExists,
 		},
 	}
 }
@@ -62,6 +107,13 @@ func readRole(ctx context.Context, storage logical.Storage, name string) (*role,
 		return nil, fmt.Errorf("cannot decode stored role")
 	}
 	return &r, nil
+}
+
+func (b *backend) roleExists(ctx context.Context, req *logical.Request, d *framework.FieldData) (bool, error) {
+	b.mu.RLock()
+	defer b.mu.RUnlock()
+	r, err := readRole(ctx, req.Storage, d.Get("name").(string))
+	return r != nil, err
 }
 
 func (r *role) data() map[string]interface{} {
@@ -81,10 +133,14 @@ func (b *backend) roleRead(ctx context.Context, req *logical.Request, d *framewo
 	return &logical.Response{Data: r.data()}, nil
 }
 
-func (b *backend) rolesList(ctx context.Context, req *logical.Request, _ *framework.FieldData) (*logical.Response, error) {
+func (b *backend) rolesList(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
 	b.mu.RLock()
 	defer b.mu.RUnlock()
-	names, err := req.Storage.List(ctx, "roles/")
+	limit := d.Get("limit").(int)
+	if limit <= 0 {
+		limit = -1
+	}
+	names, err := req.Storage.ListPage(ctx, "roles/", d.Get("after").(string), limit)
 	return logical.ListResponse(names), err
 }
 

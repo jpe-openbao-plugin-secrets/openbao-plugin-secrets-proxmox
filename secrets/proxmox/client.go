@@ -3,14 +3,17 @@
 package proxmox
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	pve "github.com/luthermonson/go-proxmox"
 )
@@ -24,11 +27,23 @@ type pveClient struct {
 // Enforce that boundary without retaining or logging response bodies.
 type statusTransport struct{ base http.RoundTripper }
 
+const maxPVEAnswer = 1 << 20
+
 func (t statusTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp, err := t.base.RoundTrip(req)
 	if err != nil {
 		return nil, err
 	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPVEAnswer+1))
+	_ = resp.Body.Close()
+	if err != nil {
+		return nil, fmt.Errorf("cannot read PVE response")
+	}
+	if len(body) > maxPVEAnswer {
+		return nil, fmt.Errorf("PVE response exceeds 1 MiB")
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	resp.ContentLength = int64(len(body))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		_ = resp.Body.Close()
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
@@ -40,6 +55,9 @@ func (t statusTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func newPVEClient(cfg *config) (*pveClient, error) {
+	if cfg.Timeout < time.Second || cfg.Timeout > 30*time.Second {
+		return nil, fmt.Errorf("invalid PVE request timeout")
+	}
 	roots, err := x509.SystemCertPool()
 	if err != nil {
 		return nil, fmt.Errorf("cannot load system CA certificates")
