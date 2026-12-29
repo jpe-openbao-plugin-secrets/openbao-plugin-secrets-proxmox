@@ -10,7 +10,7 @@ Enter the repository's development shell, then use the standard Go commands:
 
 ```sh
 nix develop
-go build ./cmd/openbao-plugin-secrets-proxmox
+go build -o openbao-plugin-secrets-proxmox ./secrets/proxmox/cmd
 go test -race ./...
 BAO_TEST_BINARY=bao go test -race -run TestOpenBaoMounts -v .
 ```

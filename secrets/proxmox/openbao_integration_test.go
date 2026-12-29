@@ -34,7 +34,7 @@ func TestOpenBaoMounts(t *testing.T) {
 	}
 	pluginName := "openbao-plugin-secrets-proxmox"
 	binary := filepath.Join(dir, pluginName)
-	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd/"+pluginName)
+	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd")
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Fatalf("build: %v: %s", err, output)
 	}

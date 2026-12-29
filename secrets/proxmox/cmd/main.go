@@ -4,7 +4,7 @@ import (
 	"os"
 
 	hclog "github.com/hashicorp/go-hclog"
-	proxmox "github.com/jpe-openbao-plugin-secrets/openbao-plugin-secrets-proxmox"
+	proxmox "github.com/jpe-openbao-plugin-secrets/openbao-plugin-secrets-proxmox/secrets/proxmox"
 	"github.com/openbao/openbao/api/v2"
 	"github.com/openbao/openbao/sdk/v2/plugin"
 )
