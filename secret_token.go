@@ -260,6 +260,9 @@ func (b *backend) cleanupUsersLocked(ctx context.Context, s logical.Storage, c *
 }
 
 func (b *backend) periodic(ctx context.Context, req *logical.Request) error {
+	if b.readOnlyNode() {
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(ctx, provisionTimeout)
 	defer cancel()
 	b.mu.Lock()
@@ -296,6 +299,9 @@ func (b *backend) periodic(ctx context.Context, req *logical.Request) error {
 }
 
 func (b *backend) rollback(ctx context.Context, req *logical.Request, kind string, data interface{}) error {
+	if b.readOnlyNode() {
+		return logical.ErrReadOnly
+	}
 	if kind == staticWALKind {
 		rotation, err := decodeStaticRotation(data)
 		if err != nil {

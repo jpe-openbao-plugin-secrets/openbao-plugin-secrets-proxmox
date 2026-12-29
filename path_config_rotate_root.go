@@ -171,12 +171,13 @@ func (b *backend) rotateRoot(ctx context.Context, req *logical.Request, d *frame
 		return nil, err
 	}
 	if err := putRecord(ctx, req.Storage, "config", &next); err != nil {
+		b.client = nil // The write may have landed; recovery reads the stored credential.
 		return nil, err
 	}
 	c.transport.CloseIdleConnections()
 	b.client = client
 	if err := b.recoverRootLocked(ctx, req.Storage, rotation); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("management token was replaced, but retiring %s is pending: %w", rotation.OldID, err)
 	}
 	if err := framework.DeleteWAL(ctx, req.Storage, walID); err != nil {
 		return nil, fmt.Errorf("cannot commit management rotation")

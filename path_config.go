@@ -133,6 +133,7 @@ func (b *backend) configWrite(ctx context.Context, req *logical.Request, d *fram
 		return nil, fmt.Errorf("cannot encode configuration")
 	}
 	if err := req.Storage.Put(ctx, entry); err != nil {
+		b.client = nil // The write may have landed; the next call reads the stored credential.
 		client.transport.CloseIdleConnections()
 		return nil, fmt.Errorf("cannot persist configuration")
 	}

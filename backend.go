@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/openbao/openbao/sdk/v2/framework"
+	"github.com/openbao/openbao/sdk/v2/helper/consts"
 	"github.com/openbao/openbao/sdk/v2/logical"
 )
 
@@ -49,6 +50,13 @@ func Factory(ctx context.Context, conf *logical.BackendConfig) (logical.Backend,
 		return nil, err
 	}
 	return b, nil
+}
+
+// readOnlyNode reports whether another node owns the storage. OpenBao runs the
+// periodic callbacks on standby nodes too, where they would see the active
+// node's unfinished work and delete it at the provider.
+func (b *backend) readOnlyNode() bool {
+	return b.System().ReplicationState().HasState(consts.ReplicationPerformanceStandby | consts.ReplicationPerformanceSecondary)
 }
 
 func (b *backend) invalidate(_ context.Context, key string) {

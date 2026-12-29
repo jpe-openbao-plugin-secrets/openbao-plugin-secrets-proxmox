@@ -53,8 +53,8 @@ func TestRootRotationRetirementFailureAndRestart(t *testing.T) {
 	f.failMethod, f.failPath, f.failCount = http.MethodDelete, "/access/users/manager@pve/token/engine", 1
 	f.mu.Unlock()
 	resp, err := b.HandleRequest(context.Background(), &logical.Request{Operation: logical.UpdateOperation, Path: "config/rotate-root", Storage: s})
-	if err == nil || resp != nil || strings.Contains(err.Error(), f.secret) {
-		t.Fatal("failed retirement reported completion or disclosed a credential")
+	if err == nil || resp != nil || strings.Contains(err.Error(), f.secret) || !strings.Contains(err.Error(), "manager@pve!engine") {
+		t.Fatal("failed retirement reported completion, disclosed a credential or did not name the old token")
 	}
 	cfg, err := readConfig(context.Background(), s)
 	if err != nil || cfg.TokenID == "manager@pve!engine" {
