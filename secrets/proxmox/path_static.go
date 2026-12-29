@@ -47,7 +47,7 @@ func pathsStatic(b *backend) []*framework.Path {
 		}, Operations: map[logical.Operation]framework.OperationHandler{
 			logical.ListOperation: &framework.PathOperation{
 				Callback:     b.staticList,
-				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "list-static-roles"},
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "list"},
 				Responses: map[int][]framework.Response{http.StatusOK: {{Description: "Names of configured static token roles.", Fields: map[string]*framework.FieldSchema{
 					"keys": {Type: framework.TypeStringSlice, Description: "Static role names."},
 				}}}},
@@ -56,7 +56,7 @@ func pathsStatic(b *backend) []*framework.Path {
 		{Pattern: "static-roles/" + framework.GenericNameRegex("name") + "$", Fields: fields, Operations: map[logical.Operation]framework.OperationHandler{
 			logical.ReadOperation: &framework.PathOperation{
 				Callback:     b.staticRoleRead,
-				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "read-static-role"},
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "read"},
 				Responses: map[int][]framework.Response{
 					http.StatusOK: {{Description: "Static role settings.", Fields: map[string]*framework.FieldSchema{
 						"user":             {Type: framework.TypeString, Description: "PVE token owner, user@realm."},
@@ -72,24 +72,24 @@ func pathsStatic(b *backend) []*framework.Path {
 			},
 			logical.UpdateOperation: &framework.PathOperation{
 				Callback: b.staticRoleWrite, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
-				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "update-static-role"},
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "update"},
 				Responses:    map[int][]framework.Response{http.StatusNoContent: {{Description: "Static role and credential updated."}}},
 			},
 			logical.CreateOperation: &framework.PathOperation{
 				Callback: b.staticRoleWrite, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
-				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "create-static-role"},
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "create"},
 				Responses:    map[int][]framework.Response{http.StatusNoContent: {{Description: "Static role and credential updated."}}},
 			},
 			logical.DeleteOperation: &framework.PathOperation{
 				Callback: b.staticRoleDelete, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
-				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "delete-static-role"},
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "delete"},
 				Responses:    map[int][]framework.Response{http.StatusNoContent: {{Description: "Static role deleted."}}},
 			},
 		}, HelpSynopsis: "Manage a privilege-separated token on a rotation interval.", HelpDescription: "Create or change a rotating static token and its privilege settings. This requires a configured management connection and returns only role settings on read.", DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationSuffix: "static-role"}, ExistenceCheck: b.staticRoleExists},
 		{Pattern: "static-creds/" + framework.GenericNameRegex("name") + "$", Fields: map[string]*framework.FieldSchema{"name": {Type: framework.TypeString, Description: "Static role name."}}, Operations: map[logical.Operation]framework.OperationHandler{
 			logical.ReadOperation: &framework.PathOperation{
 				Callback: b.staticCredsRead, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
-				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "read-static-credentials"},
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "read"},
 				Responses: map[int][]framework.Response{
 					http.StatusOK: {{Description: "Static token identity, secret and rotation schedule.", Fields: map[string]*framework.FieldSchema{
 						"token_id":        {Type: framework.TypeString, Description: "Token identifier."},
@@ -129,6 +129,9 @@ func readStaticRole(ctx context.Context, s logical.Storage, name string) (*stati
 	return &r, nil
 }
 func (b *backend) staticList(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
+	if err := d.ValidateStrict(); err != nil {
+		return logical.ErrorResponse("invalid list fields"), nil
+	}
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	limit := d.Get("limit").(int)

@@ -3,6 +3,7 @@
 package proxmox
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"encoding/pem"
@@ -150,14 +151,15 @@ func roleData() map[string]interface{} {
 
 // TestPathsComplete checks that every path carries what the API documentation and policies need.
 func TestPathsComplete(t *testing.T) {
+	names := map[string]bool{}
 	b, _ := newTestBackend(t)
 	for _, p := range b.Paths {
 		t.Run(p.Pattern, func(t *testing.T) {
 			if p.HelpSynopsis == "" || p.HelpDescription == "" {
 				t.Error("synopsis or description is missing")
 			}
-			if p.DisplayAttrs == nil || p.DisplayAttrs.OperationPrefix == "" {
-				t.Error("operation name is missing")
+			if p.DisplayAttrs == nil || p.DisplayAttrs.OperationPrefix == "" || len(p.Operations) == 0 {
+				t.Fatal("operations or their names are missing")
 			}
 			for name, field := range p.Fields {
 				if field.Description == "" {
@@ -165,9 +167,18 @@ func TestPathsComplete(t *testing.T) {
 				}
 			}
 			for op, handler := range p.Operations {
-				if len(handler.Properties().Responses) == 0 {
+				props := handler.Properties()
+				if len(props.Responses) == 0 {
 					t.Errorf("operation %q declares no response", op)
 				}
+				name := p.DisplayAttrs.OperationVerb + " " + p.DisplayAttrs.OperationSuffix
+				if attrs := props.DisplayAttrs; attrs != nil {
+					name = cmp.Or(attrs.OperationVerb, p.DisplayAttrs.OperationVerb) + " " + cmp.Or(attrs.OperationSuffix, p.DisplayAttrs.OperationSuffix)
+				}
+				if names[name] {
+					t.Errorf("operation name %q is used twice", name)
+				}
+				names[name] = true
 			}
 			if p.Operations[logical.DeleteOperation] != nil && (p.Operations[logical.CreateOperation] == nil || p.ExistenceCheck == nil) {
 				t.Error("a stored object needs a create operation and an existence check")
@@ -244,6 +255,9 @@ func TestRoleListStartsAfterName(t *testing.T) {
 	keys, ok := resp.Data["keys"].([]string)
 	if !ok || len(keys) != 1 || keys[0] != "bravo" {
 		t.Fatalf("unexpected page after alpha: %#v", resp.Data["keys"])
+	}
+	for _, path := range []string{"roles", "static-roles"} {
+		requireError(t, request(t, b, s, logical.ListOperation, path, map[string]interface{}{"limti": 1}), "")
 	}
 }
 

@@ -66,29 +66,9 @@ func TestAcceptance(t *testing.T) {
 	if err != nil || cfg == nil {
 		t.Fatal("acceptance configuration was not stored")
 	}
-	managementClient, err := newPVEClient(cfg)
-	if err != nil {
-		t.Fatal("acceptance management client is unavailable")
-	}
-	defer managementClient.transport.CloseIdleConnections()
-	roles, err := managementClient.roles(ctx)
-	if err != nil {
-		t.Fatal("acceptance provider role list failed")
-	}
-	smallestRole := ""
-	smallestPrivileges := int(^uint(0) >> 1)
-	for _, offered := range roles {
-		count := len(strings.Fields(offered.Privs))
-		if count < smallestPrivileges || (count == smallestPrivileges && offered.RoleID < smallestRole) {
-			smallestRole, smallestPrivileges = offered.RoleID, count
-		}
-	}
-	if smallestRole == "" {
-		t.Fatal("acceptance node offers no role with privileges")
-	}
 	user := fmt.Sprintf("bao-acceptance-%d@pve", time.Now().UnixNano())
 	roleData := map[string]interface{}{
-		"user": user, "auto_create_user": true, "pve_role": smallestRole, "acl_path": "/", "propagate": false,
+		"user": user, "auto_create_user": true, "pve_role": "PVEAuditor", "acl_path": "/", "propagate": false,
 		"ttl": "600s", "max_ttl": "600s",
 	}
 	call(logical.CreateOperation, "roles/"+roleName, roleData)

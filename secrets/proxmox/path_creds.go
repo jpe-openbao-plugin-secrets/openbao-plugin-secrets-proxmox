@@ -47,7 +47,7 @@ func pathCreds(b *backend) *framework.Path {
 		Operations: map[logical.Operation]framework.OperationHandler{
 			logical.ReadOperation: &framework.PathOperation{
 				Callback: b.credsRead, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
-				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "read-credentials"},
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "issue"},
 				Responses: map[int][]framework.Response{
 					http.StatusOK: {{Description: "Issued token identity and secret with lease metadata.", Fields: map[string]*framework.FieldSchema{
 						"token_id":      {Type: framework.TypeString, Description: "Token identifier."},

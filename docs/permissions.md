@@ -57,13 +57,12 @@ to the relevant paths and groups:
 * `Sys.Modify` on `/access` to create and remove the engine-owned PVE roles.
 * `Permissions.Modify` on each configured `acl_path` to add and remove token
   ACLs.
-* `Realm.AllocateUser` on each target user's realm and `Permissions.Modify` on
-  `/` because token renewal updates a token belonging to another user. The
-  same realm grant lets the engine create a user when `auto_create_user=true`.
+* `Realm.AllocateUser` on each target user's realm, only when
+  `auto_create_user=true`.
 
-The engine creates tokens with privilege separation enabled, so the extra
-privileges the viewer lists for creating or changing a token without
-privilege separation do not apply. It does not change group membership when it
+The engine creates and renews every token with privilege separation and never
+regenerates a secret, so it does not need `Permissions.Modify` on `/`, unless a
+role uses `/` as its `acl_path`. It does not change group membership when it
 creates a user.
 
 The API viewer does not state the exact privilege required for `GET

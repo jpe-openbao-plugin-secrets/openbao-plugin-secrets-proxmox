@@ -42,7 +42,7 @@ func pathsRoles(b *backend) []*framework.Path {
 			Operations: map[logical.Operation]framework.OperationHandler{
 				logical.ListOperation: &framework.PathOperation{
 					Callback:     b.rolesList,
-					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "list-roles"},
+					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "list"},
 					Responses: map[int][]framework.Response{http.StatusOK: {{Description: "Names of configured dynamic credential roles.", Fields: map[string]*framework.FieldSchema{
 						"keys": {Type: framework.TypeStringSlice, Description: "Role names."},
 					}}}},
@@ -58,7 +58,7 @@ func pathsRoles(b *backend) []*framework.Path {
 			Operations: map[logical.Operation]framework.OperationHandler{
 				logical.ReadOperation: &framework.PathOperation{
 					Callback:     b.roleRead,
-					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "read-role"},
+					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "read"},
 					Responses: map[int][]framework.Response{
 						http.StatusOK: {{Description: "Dynamic credential role settings.", Fields: map[string]*framework.FieldSchema{
 							"user":             {Type: framework.TypeString, Description: "PVE token owner, user@realm."},
@@ -75,17 +75,17 @@ func pathsRoles(b *backend) []*framework.Path {
 				},
 				logical.UpdateOperation: &framework.PathOperation{
 					Callback: b.roleWrite, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
-					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "update-role"},
+					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "update"},
 					Responses:    map[int][]framework.Response{http.StatusNoContent: {{Description: "Role settings saved."}}},
 				},
 				logical.CreateOperation: &framework.PathOperation{
 					Callback: b.roleWrite, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
-					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "create-role"},
+					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "create"},
 					Responses:    map[int][]framework.Response{http.StatusNoContent: {{Description: "Role settings saved."}}},
 				},
 				logical.DeleteOperation: &framework.PathOperation{
 					Callback: b.roleDelete, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
-					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "delete-role"},
+					DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "delete"},
 					Responses:    map[int][]framework.Response{http.StatusNoContent: {{Description: "Role deleted."}}},
 				},
 			},
@@ -134,6 +134,9 @@ func (b *backend) roleRead(ctx context.Context, req *logical.Request, d *framewo
 }
 
 func (b *backend) rolesList(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
+	if err := d.ValidateStrict(); err != nil {
+		return logical.ErrorResponse("invalid list fields"), nil
+	}
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	limit := d.Get("limit").(int)

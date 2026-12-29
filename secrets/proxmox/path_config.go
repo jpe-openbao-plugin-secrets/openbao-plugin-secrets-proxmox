@@ -37,7 +37,7 @@ func pathConfig(b *backend) *framework.Path {
 		Operations: map[logical.Operation]framework.OperationHandler{
 			logical.ReadOperation: &framework.PathOperation{
 				Callback:     b.configRead,
-				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "read-config"},
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "read"},
 				Responses: map[int][]framework.Response{
 					http.StatusOK: {{Description: "Non-secret connection settings.", Fields: map[string]*framework.FieldSchema{
 						"endpoint": {Type: framework.TypeString, Description: "HTTPS Proxmox API endpoint."},
@@ -50,12 +50,12 @@ func pathConfig(b *backend) *framework.Path {
 			},
 			logical.UpdateOperation: &framework.PathOperation{
 				Callback: b.configWrite, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
-				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "update-config"},
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "update"},
 				Responses:    map[int][]framework.Response{http.StatusNoContent: {{Description: "Configuration saved."}}},
 			},
 			logical.CreateOperation: &framework.PathOperation{
 				Callback: b.configWrite, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
-				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "create-config"},
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "create"},
 				Responses:    map[int][]framework.Response{http.StatusNoContent: {{Description: "Configuration saved."}}},
 			},
 		},
