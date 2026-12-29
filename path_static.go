@@ -154,7 +154,10 @@ func (b *backend) rotateStaticLocked(ctx context.Context, s logical.Storage, nam
 	if err != nil {
 		return err
 	}
-	record, createUser, err := prepareToken(ctx, s, c, &r.Role, 0, 0)
+	// Proxmox ends the token by itself when rotation stops for good. One missed
+	// rotation, plus some retries for short periods, leaves it valid.
+	life := 2*time.Duration(r.RotationPeriod)*time.Second + 10*time.Minute
+	record, createUser, err := prepareToken(ctx, s, c, &r.Role, life, life)
 	if err != nil {
 		return err
 	}
@@ -224,7 +227,7 @@ func decodeStaticRotation(data interface{}) (*staticRotation, error) {
 		return nil, fmt.Errorf("invalid static recovery identity")
 	}
 	for _, record := range []*tokenRecord{r.Old, r.New} {
-		if record != nil && (!validUser(record.User) || !validIdentifier(record.TokenID) || !validIdentifier(record.RoleID) || record.StaticRole != r.Name || record.ExpiresAt != 0) {
+		if record != nil && (!validUser(record.User) || !validIdentifier(record.TokenID) || !validIdentifier(record.RoleID) || record.StaticRole != r.Name) {
 			return nil, fmt.Errorf("invalid static recovery identity")
 		}
 	}

@@ -197,9 +197,6 @@ func prepareToken(ctx context.Context, storage logical.Storage, c *pveClient, r 
 			return nil, false, fmt.Errorf("cannot allocate an unused role identity")
 		}
 	}
-	if ttl == 0 {
-		record.ExpiresAt = 0
-	}
 	return record, createUser, nil
 }
 

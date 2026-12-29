@@ -58,8 +58,11 @@ func TestStaticScheduleAndDynamicIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := r.Credential.Record
-	if old.ExpiresAt != 0 || old.StaticRole != "reader" {
-		t.Fatal("static token has dynamic expiration")
+	f.mu.Lock()
+	expires := int64(f.tokens[old.User][old.TokenID].Expire)
+	f.mu.Unlock()
+	if old.StaticRole != "reader" || expires != old.IssuedAt+2*3600+600 {
+		t.Fatalf("static token ends at %d at Proxmox, issued at %d", expires, old.IssuedAt)
 	}
 	dynamic := request(t, b, s, logical.ReadOperation, "creds/reader", nil)
 	requireSuccess(t, dynamic)
