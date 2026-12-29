@@ -27,23 +27,14 @@ type pveClient struct {
 // Enforce that boundary without retaining or logging response bodies.
 type statusTransport struct{ base http.RoundTripper }
 
-const maxPVEAnswer = 1 << 20
+// Proxmox returns the whole access list in one answer, and cleanup has to read it.
+const maxPVEAnswer = 16 << 20
 
 func (t statusTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp, err := t.base.RoundTrip(req)
 	if err != nil {
 		return nil, err
 	}
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPVEAnswer+1))
-	_ = resp.Body.Close()
-	if err != nil {
-		return nil, fmt.Errorf("cannot read PVE response")
-	}
-	if len(body) > maxPVEAnswer {
-		return nil, fmt.Errorf("PVE response exceeds 1 MiB")
-	}
-	resp.Body = io.NopCloser(bytes.NewReader(body))
-	resp.ContentLength = int64(len(body))
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		_ = resp.Body.Close()
 		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
@@ -51,6 +42,16 @@ func (t statusTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		}
 		return nil, fmt.Errorf("unsuccessful PVE HTTP status %d", resp.StatusCode)
 	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPVEAnswer+1))
+	_ = resp.Body.Close()
+	if err != nil {
+		return nil, fmt.Errorf("cannot read PVE response")
+	}
+	if len(body) > maxPVEAnswer {
+		return nil, fmt.Errorf("PVE response exceeds 16 MiB")
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	resp.ContentLength = int64(len(body))
 	return resp, nil
 }
 

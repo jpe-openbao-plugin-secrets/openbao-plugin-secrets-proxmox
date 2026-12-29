@@ -293,7 +293,7 @@ func TestConcurrentRoleUpdatesPreserveFields(t *testing.T) {
 	}
 }
 
-func TestPVEAnswerAboveOneMiBIsRejected(t *testing.T) {
+func TestPVEAnswerAboveTheLimitIsRejected(t *testing.T) {
 	f := newFixture(t, "test-management-secret-A")
 	f.mu.Lock()
 	f.oversized = true

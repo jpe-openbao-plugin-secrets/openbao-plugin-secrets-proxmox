@@ -10,7 +10,8 @@ The management token must use privilege separation. The routes below are the
 Proxmox API calls made by the engine. Authorization names and conditions are
 from the [Proxmox VE API viewer](https://pve.proxmox.com/pve-docs/api-viewer/).
 
-* **`GET /version`**: `user=all`; no privilege is listed.
+* **`GET /version`**: `user=all`, which means every authenticated user; no
+  privilege is needed.
 * **`GET /access/users`**: Results include users for whom the caller has
   `User.Modify` or `Sys.Audit` on `/access/groups` or a group the user belongs
   to. The authenticated user is always included.
