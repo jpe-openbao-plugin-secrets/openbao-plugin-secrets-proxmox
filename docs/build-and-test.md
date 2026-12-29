@@ -16,10 +16,11 @@ BAO_TEST_BINARY=bao go test -race -run TestOpenBaoMounts -v .
 ```
 
 The dependency baseline is Go 1.27, OpenBao SDK/API v2.7.1, and
-`github.com/luthermonson/go-proxmox` v0.8.2. The tests cover privilege
+`github.com/luthermonson/go-proxmox` v0.12.0. The tests cover privilege
 separation, ACLs, renewal limits, cleanup retries, provisioning recovery,
 management-token replacement, scheduled static rotation, and
-management-secret omission. The opt-in OpenBao test builds and registers
+management-secret omission. They also cover standby nodes, a change of the
+active node, lost Proxmox answers, and late storage errors. The opt-in OpenBao test builds and registers
 the plugin in an isolated, loopback-only development server. It exercises
 issuance, renewal, revocation, automatic expiry, parent-token revocation, and
 static credential reads and replacement, and two independent mounts against

@@ -152,7 +152,8 @@ switch, recovery retires the predecessor. Failed retirement retains the
 verified replacement and its recovery record. Repeating the rotation write or
 the SDK rollback callback completes recovery; configuration writes are blocked
 while recovery is pending. These behaviors have local fixture coverage, with
-live PVE acceptance pending.
+live PVE acceptance pending. When the predecessor cannot be deleted, the error
+names its token ID.
 
 ### Dynamic credentials
 
@@ -217,9 +218,10 @@ bao delete proxmox/static-roles/reader
 `static-creds/<name>` returns the current `token_id`, `token_id_full`, and
 `secret`, with `rotation_period`, `last_rotation`, `next_rotation`, and `ttl`.
 Repeated reads return the same credential until rotation. There is no OpenBao
-lease. The response's `ttl` counts down to scheduled rotation; it is not a
-Proxmox expiration deadline. Static tokens have no Proxmox expiry, so rotation
-requires the engine to run and reach the Proxmox API.
+lease. The response's `ttl` counts down to scheduled rotation; it is not the
+Proxmox expiration deadline. Proxmox ends a static token by itself two rotation
+periods and 10 minutes after it was made. So a token survives one missed
+rotation, but clients lose access when the engine cannot rotate for longer.
 
 The engine verifies the replacement's privilege separation and ACL before
 committing its secret, role settings, and next rotation time together in
@@ -228,12 +230,15 @@ owned role. The native periodic callback rotates due roles and retries pending
 recovery. Stored schedules survive restart. A failed retirement preserves the
 committed replacement for authorized reads.
 
-Write-ahead recovery records contain identities without secrets. Recovery
-removes an uncommitted replacement or retires a predecessor after commit.
-Deleting a static role records a durable deletion intent, removes the readable
-credential, and cleans up its owned resources. Recovery retries incomplete
-deletion after restart. Dynamic expiry cleanup skips static tokens. Each mount
-keeps its own static credentials and schedule.
+Recovery works as it does for the management token. Deleting a static role
+removes the readable credential and its owned resources, and recovery retries
+an incomplete deletion after restart.
+
+### Several OpenBao nodes
+
+Only the active node changes anything at Proxmox. A standby node forwards every
+request that issues, rotates, or deletes a token. After a change of the active
+node, the new one finishes what the recovery records describe.
 
 ## Design references
 

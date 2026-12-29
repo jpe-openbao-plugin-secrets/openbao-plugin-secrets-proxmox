@@ -1,5 +1,9 @@
 # Documentation change log
 
+## 2026-12-29
+
+* **Update**: Documented the Proxmox expiry of static tokens and the behavior on several OpenBao nodes.
+
 ## 2026-12-05
 
 * **Update**: Moved the build and test section from the README into its own page.
