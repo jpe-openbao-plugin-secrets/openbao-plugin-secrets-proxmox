@@ -10,24 +10,40 @@ The management token must use privilege separation. The routes below are the
 Proxmox API calls made by the engine. Authorization names and conditions are
 from the [Proxmox VE API viewer](https://pve.proxmox.com/pve-docs/api-viewer/).
 
-| Proxmox API route | Methods used | API viewer authorization |
-| --- | --- | --- |
-| `/version` | `GET` | `user=all`; no privilege is listed. |
-| `/access/users` | `GET` | Results include users for which the caller has `User.Modify` or `Sys.Audit` on `/access/groups` or a group the user belongs to; the authenticated user is always included. |
-| `/access/users` | `POST` | `Realm.AllocateUser` on `/access/realm/<realm>` and `User.Modify` on `/access/groups` when no groups are supplied. |
-| `/access/users/{userid}` | `GET` | `User.Modify` or `Sys.Audit` on a group the user belongs to. |
-| `/access/users/{userid}` | `DELETE` | `Realm.AllocateUser` on the user's realm and `User.Modify` on the user's group. |
-| `/access/users/{userid}/token` | `GET` | The user itself or `User.Modify` on that user's group. |
-| `/access/users/{userid}/token/{tokenid}` | `GET`, `DELETE` | The user itself or `User.Modify` on that user's group. |
-| `/access/users/{userid}/token/{tokenid}` | `POST` | The user itself or `User.Modify` on that user's group. Creating a token without privilege separation also requires `Realm.AllocateUser` on the user's realm and `Permissions.Modify` on `/`. |
-| `/access/users/{userid}/token/{tokenid}` | `PUT` | The user itself or `User.Modify` on that user's group. A token of another user, secret regeneration, or an update that leaves privilege separation disabled also requires `Realm.AllocateUser` on the user's realm and `Permissions.Modify` on `/`. |
-| `/access/roles` | `GET` | `user=all`; no privilege is listed. |
-| `/access/roles` | `POST` | `Sys.Modify` on `/access`. |
-| `/access/roles/{roleid}` | `GET` | `user=all`; no privilege is listed. |
-| `/access/roles/{roleid}` | `DELETE` | `Sys.Modify` on `/access`. |
-| `/access/acl` | `GET` | The result is restricted to ACL objects the caller has rights to modify. The viewer does not name a specific privilege for this read. |
-| `/access/acl` | `PUT` | `Permissions.Modify` on the ACL request's `{path}`. |
-| `/access/permissions` | `GET` | A user or token can read its own permissions. Reading another user's or token's permissions requires `Sys.Audit` on `/access`. |
+* **`GET /version`**: `user=all`; no privilege is listed.
+* **`GET /access/users`**: Results include users for whom the caller has
+  `User.Modify` or `Sys.Audit` on `/access/groups` or a group the user belongs
+  to. The authenticated user is always included.
+* **`POST /access/users`**: `Realm.AllocateUser` on `/access/realm/<realm>`.
+  The request also needs `User.Modify` on `/access/groups` when it supplies no
+  groups.
+* **`GET /access/users/{userid}`**: `User.Modify` or `Sys.Audit` on a group the
+  user belongs to.
+* **`DELETE /access/users/{userid}`**: `Realm.AllocateUser` on the user's realm
+  and `User.Modify` on the user's group.
+* **`GET /access/users/{userid}/token`**: The user itself or `User.Modify` on
+  that user's group.
+* **`GET` and `DELETE /access/users/{userid}/token/{tokenid}`**: The user itself
+  or `User.Modify` on that user's group.
+* **`POST /access/users/{userid}/token/{tokenid}`**: The user itself or
+  `User.Modify` on that user's group. Creating without privilege separation
+  also requires `Realm.AllocateUser` on the user's realm and
+  `Permissions.Modify` on `/`.
+* **`PUT /access/users/{userid}/token/{tokenid}`**: The user itself or
+  `User.Modify` on that user's group. Updating another user's token, regenerating
+  its secret, or leaving privilege separation disabled also requires
+  `Realm.AllocateUser` on the user's realm and `Permissions.Modify` on `/`.
+* **`GET /access/roles` and `GET /access/roles/{roleid}`**: `user=all`; no
+  privilege is listed.
+* **`POST /access/roles` and `DELETE /access/roles/{roleid}`**: `Sys.Modify` on
+  `/access`.
+* **`GET /access/acl`**: Results are restricted to ACL objects the caller has
+  rights to modify. The viewer does not name a specific privilege for this
+  read.
+* **`PUT /access/acl`**: `Permissions.Modify` on the ACL request's `{path}`.
+* **`GET /access/permissions`**: A user or token can read its own permissions.
+  Reading another user's or token's permissions requires `Sys.Audit` on
+  `/access`.
 
 ## Minimum grants for engine use
 

@@ -306,7 +306,7 @@ func TestConfigSecretAndFailedUpdate(t *testing.T) {
 	if resp.Data["endpoint"] != f.server.URL+"/api2/json" {
 		t.Fatal("endpoint not normalized")
 	}
-	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "config", map[string]interface{}{"timeout": "45s"}))
+	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "config", map[string]interface{}{"timeout": "30s"}))
 	stored, err := readConfig(context.Background(), s)
 	if err != nil || stored.TokenSecret != f.secret {
 		t.Fatal("partial update lost secret")
@@ -317,7 +317,7 @@ func TestConfigSecretAndFailedUpdate(t *testing.T) {
 	f.mu.Unlock()
 	requireError(t, request(t, b, s, logical.UpdateOperation, "config", map[string]interface{}{"timeout": "20s"}), f.secret)
 	stored, err = readConfig(context.Background(), s)
-	if err != nil || stored.Timeout != 45*time.Second || b.client != oldClient {
+	if err != nil || stored.Timeout != 30*time.Second || b.client != oldClient {
 		t.Fatal("failed update changed stored configuration or client")
 	}
 }

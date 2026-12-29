@@ -214,7 +214,10 @@ rotation_period  86400
 
 | OpenBao operation | HTTP method | Fields | Success response |
 | --- | --- | --- | --- |
-| Read | `GET` | Static role name is part of the path | `200`: `token_id`, `token_id_full`, `secret`, `rotation_period`, `last_rotation`, `next_rotation`, `ttl`; `204` if the role does not exist |
+| Read | `GET` | Static role name is part of the path | `200`: see response fields below; `204` if the role does not exist |
+
+The `200` response contains `token_id`, `token_id_full`, `secret`,
+`rotation_period`, `last_rotation`, `next_rotation`, and `ttl`.
 
 ```sh
 bao read proxmox/static-creds/reader
