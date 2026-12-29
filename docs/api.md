@@ -23,7 +23,7 @@ Fields accepted on create and update:
 | `endpoint` | string | HTTPS Proxmox API URL. Required when creating configuration. |
 | `token_id` | string | Management token ID in `user@realm!token` form. Required when creating configuration. |
 | `token_secret` | string | Management token secret. Required when creating configuration and omitted from reads. |
-| `ca_cert` | string | Optional PEM CA certificates, in addition to system roots. |
+| `ca_cert` | string | Optional PEM CA certificates, in addition to system roots. Supply a file with `ca_cert=@/path/to/ca.pem`. |
 | `timeout` | duration | Request timeout from `1s` through `30s`; defaults to `30s`. |
 
 ```sh
@@ -122,9 +122,9 @@ Fields accepted on create and update:
 | Field | Type | Description |
 | --- | --- | --- |
 | `user` | string | Target identity in `user@realm` form. |
-| `auto_create_user` | boolean | Create a missing PVE-realm user during issuance; defaults to `false`. |
+| `auto_create_user` | boolean | Create a missing PVE-realm user during issuance; defaults to `false`. An existing user must belong to the engine. |
 | `pve_role` | string | Existing PVE role. Set exactly one of `pve_role` or `privileges`. |
-| `privileges` | string list | PVE privileges for a managed role. Set exactly one of `privileges` or `pve_role`. |
+| `privileges` | string list | PVE privileges for a managed role, separated by commas or as a JSON array. Set exactly one of `privileges` or `pve_role`. |
 | `acl_path` | string | Absolute PVE ACL path. |
 | `propagate` | boolean | Apply the ACL to child paths; defaults to `false`. |
 | `ttl` | duration | Default lease duration; zero uses the mount default. |
@@ -186,7 +186,7 @@ Fields accepted on create and update:
 | `user` | string | Target identity in `user@realm` form. |
 | `auto_create_user` | boolean | Create a missing PVE-realm user during rotation; defaults to `false`. |
 | `pve_role` | string | Existing PVE role. Set exactly one of `pve_role` or `privileges`. |
-| `privileges` | string list | PVE privileges for a managed role. Set exactly one of `privileges` or `pve_role`. |
+| `privileges` | string list | PVE privileges for a managed role, separated by commas or as a JSON array. Set exactly one of `privileges` or `pve_role`. |
 | `acl_path` | string | Absolute PVE ACL path. |
 | `propagate` | boolean | Apply the ACL to child paths; defaults to `false`. |
 | `rotation_period` | duration | Required interval from one minute through 365 days. |

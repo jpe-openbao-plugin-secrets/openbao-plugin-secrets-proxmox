@@ -32,9 +32,21 @@ commands, and what the local test suites cover.
 
 ## Installation
 
+Each release holds the plugin for Linux, macOS and Windows, a list of SHA-256
+checksums signed by the release workflow, and an SBOM per file. Check the
+signature and then the file:
+
+```sh
+cosign verify-blob --bundle checksums.txt.sigstore.json \
+  --certificate-identity https://github.com/jpe-openbao-plugin-secrets/openbao-plugin-secrets-proxmox/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+sha256sum --ignore-missing -c checksums.txt
+```
+
 Use a local OpenBao server configured with a writable `plugin_directory` and
 an authenticated `bao` CLI session with permission to register and mount
-plugins. Build for the operating system and architecture of that server.
+plugins. Take or build the file for the operating system and architecture of
+that server and name it `openbao-plugin-secrets-proxmox`.
 Set `PLUGIN_DIR` to its configured plugin directory before running:
 
 ```sh
@@ -47,7 +59,7 @@ bao secrets enable -path=proxmox openbao-plugin-secrets-proxmox
 ```
 
 This uses the OpenBao [plugin registration interface](https://openbao.org/docs/plugins/).
-The checksum identifies the locally built binary; it is not a release signature.
+The checksum ties the registration to this exact file.
 The release build sets the version reported by the plugin.
 
 ## Usage
@@ -74,13 +86,7 @@ bao read proxmox/config
 Use a token provisioned for your own non-production environment. The example
 endpoint and identities are placeholders.
 
-| Field | Meaning |
-| --- | --- |
-| `endpoint` | HTTPS Proxmox API endpoint. |
-| `token_id` | Full management token identifier: `user@realm!token`. |
-| `token_secret` | Management token secret; write-only and omitted from reads. |
-| `ca_cert` | Optional PEM CA certificate for the Proxmox endpoint. Supply with `ca_cert=@/path/to/ca.pem`. |
-| `timeout` | Request timeout duration; defaults to `30s`. |
+The [API reference](docs/api.md#config) lists every field.
 
 TLS certificate verification is required. There is no insecure TLS option.
 Before saving configuration, the plugin performs authenticated reads to verify
@@ -114,16 +120,7 @@ bao list proxmox/roles
 bao delete proxmox/roles/reader
 ```
 
-| Field | Meaning |
-| --- | --- |
-| `user` | Full target identity in `user@realm` form, distinct from the management user. |
-| `auto_create_user` | Whether issuance may create a missing `@pve` user; defaults to `false`. Existing users require engine ownership. |
-| `pve_role` | Proxmox role name; specify exactly one of `pve_role` or `privileges`. |
-| `privileges` | Privileges for a managed role, as a comma-delimited string or JSON string array; mutually exclusive with `pve_role`. |
-| `acl_path` | Proxmox ACL path for issuance, such as `/vms`. |
-| `propagate` | Whether the ACL applies to child paths; defaults to `false`. |
-| `ttl` | Optional lease duration; zero or omitted uses mount defaults. |
-| `max_ttl` | Optional maximum lease duration; zero or omitted uses mount defaults. |
+The [API reference](docs/api.md#rolesname) lists every field.
 
 The API supports read, write, and delete at `roles/<name>`, and list at `roles`.
 Role reads contain configuration only.
