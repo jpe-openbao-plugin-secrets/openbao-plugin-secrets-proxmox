@@ -85,6 +85,8 @@ func readConfig(ctx context.Context, s logical.Storage) (*config, error) {
 	if err := entry.DecodeJSON(&cfg); err != nil {
 		return nil, fmt.Errorf("cannot decode stored configuration")
 	}
+	// Earlier versions stored timeouts up to five minutes.
+	cfg.Timeout = min(cfg.Timeout, maxPVERequestTimeout)
 	return &cfg, nil
 }
 

@@ -19,9 +19,8 @@ import (
 )
 
 type pveClient struct {
-	api        *pve.Client
-	httpClient *http.Client
-	transport  *http.Transport
+	api       *pve.Client
+	transport *http.Transport
 }
 
 // The upstream client does not reject every unsuccessful HTTP status.
@@ -59,12 +58,8 @@ func (t statusTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func newPVEClient(cfg *config) (*pveClient, error) {
-	if cfg.Timeout < time.Second {
+	if cfg.Timeout < time.Second || cfg.Timeout > maxPVERequestTimeout {
 		return nil, fmt.Errorf("invalid PVE request timeout")
-	}
-	timeout := cfg.Timeout
-	if timeout > maxPVERequestTimeout {
-		timeout = maxPVERequestTimeout
 	}
 	roots, err := x509.SystemCertPool()
 	if err != nil {
@@ -75,16 +70,16 @@ func newPVEClient(cfg *config) (*pveClient, error) {
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
-	httpClient := &http.Client{
+	client := &http.Client{
 		Transport: statusTransport{base: transport},
-		Timeout:   timeout,
+		Timeout:   cfg.Timeout,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
-	return &pveClient{transport: transport, httpClient: httpClient, api: pve.NewClient(cfg.Endpoint,
+	return &pveClient{transport: transport, api: pve.NewClient(cfg.Endpoint,
 		pve.WithAPIToken(cfg.TokenID, cfg.TokenSecret),
-		pve.WithHTTPClient(httpClient),
+		pve.WithHTTPClient(client),
 		// The upstream logger can print token response bodies at debug level.
 		pve.WithLogger(&pve.LeveledLogger{}),
 	)}, nil

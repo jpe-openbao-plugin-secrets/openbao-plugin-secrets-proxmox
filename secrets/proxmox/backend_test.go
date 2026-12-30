@@ -336,36 +336,32 @@ func TestConfigSecretAndFailedUpdate(t *testing.T) {
 	}
 }
 
-func TestConfigTimeoutBoundaries(t *testing.T) {
-	for _, tc := range []struct {
-		name   string
-		stored time.Duration
-		want   time.Duration
-		write  string
-	}{
-		{name: "stored-above-maximum", stored: 5 * time.Minute, want: maxPVERequestTimeout},
-		{name: "stored-within-maximum", stored: 10 * time.Second, want: 10 * time.Second},
-		{name: "write-above-maximum", write: "31s"},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			if tc.write != "" {
-				f := newFixture(t, "test-management-secret-A")
-				b, s := newTestBackend(t)
-				data := f.configData()
-				data["timeout"] = tc.write
-				requireError(t, request(t, b, s, logical.UpdateOperation, "config", data), f.secret)
-				return
-			}
-			cfg := &config{Endpoint: "https://pve.example.test/api2/json", TokenID: "manager@pve!engine", TokenSecret: "fixture", Timeout: tc.stored}
-			client, err := newPVEClient(cfg)
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got := client.httpClient.Timeout; got != tc.want {
-				t.Fatalf("client timeout = %s, want %s", got, tc.want)
-			}
-		})
+func TestStoredTimeoutRotationAndConfigWrites(t *testing.T) {
+	b, s, _ := setupRootRotation(t)
+	cfg, err := readConfig(context.Background(), s)
+	if err != nil {
+		t.Fatal(err)
 	}
+	cfg.Timeout = 5 * time.Minute
+	if err := putRecord(context.Background(), s, "config", cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "config/rotate-root", nil))
+	read := request(t, b, s, logical.ReadOperation, "config", nil)
+	requireSuccess(t, read)
+	if got := read.Data["timeout"]; got != 30 {
+		t.Fatalf("config read timeout = %v, want 30", got)
+	}
+	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "config", map[string]interface{}{"ca_cert": read.Data["ca_cert"]}))
+}
+
+func TestConfigTimeoutBoundaries(t *testing.T) {
+	f := newFixture(t, "test-management-secret-A")
+	b, s := newTestBackend(t)
+	data := f.configData()
+	data["timeout"] = "31s"
+	requireError(t, request(t, b, s, logical.UpdateOperation, "config", data), f.secret)
 }
 
 func TestConfigValidation(t *testing.T) {
