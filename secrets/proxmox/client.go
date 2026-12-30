@@ -19,8 +19,9 @@ import (
 )
 
 type pveClient struct {
-	api       *pve.Client
-	transport *http.Transport
+	api        *pve.Client
+	httpClient *http.Client
+	transport  *http.Transport
 }
 
 // The upstream client does not reject every unsuccessful HTTP status.
@@ -29,6 +30,8 @@ type statusTransport struct{ base http.RoundTripper }
 
 // Proxmox returns the whole access list in one answer, and cleanup has to read it.
 const maxPVEAnswer = 16 << 20
+
+const maxPVERequestTimeout = 30 * time.Second
 
 func (t statusTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp, err := t.base.RoundTrip(req)
@@ -56,8 +59,12 @@ func (t statusTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func newPVEClient(cfg *config) (*pveClient, error) {
-	if cfg.Timeout < time.Second || cfg.Timeout > 30*time.Second {
+	if cfg.Timeout < time.Second {
 		return nil, fmt.Errorf("invalid PVE request timeout")
+	}
+	timeout := cfg.Timeout
+	if timeout > maxPVERequestTimeout {
+		timeout = maxPVERequestTimeout
 	}
 	roots, err := x509.SystemCertPool()
 	if err != nil {
@@ -68,16 +75,16 @@ func newPVEClient(cfg *config) (*pveClient, error) {
 	}
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.TLSClientConfig = &tls.Config{RootCAs: roots, MinVersion: tls.VersionTLS12}
-	client := &http.Client{
+	httpClient := &http.Client{
 		Transport: statusTransport{base: transport},
-		Timeout:   cfg.Timeout,
+		Timeout:   timeout,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
 	}
-	return &pveClient{transport: transport, api: pve.NewClient(cfg.Endpoint,
+	return &pveClient{transport: transport, httpClient: httpClient, api: pve.NewClient(cfg.Endpoint,
 		pve.WithAPIToken(cfg.TokenID, cfg.TokenSecret),
-		pve.WithHTTPClient(client),
+		pve.WithHTTPClient(httpClient),
 		// The upstream logger can print token response bodies at debug level.
 		pve.WithLogger(&pve.LeveledLogger{}),
 	)}, nil

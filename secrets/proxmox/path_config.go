@@ -32,7 +32,7 @@ func pathConfig(b *backend) *framework.Path {
 			"token_id":     {Type: framework.TypeString, Description: "Dedicated management token ID: user@realm!token."},
 			"token_secret": {Type: framework.TypeString, Description: "Management token secret; write-only.", DisplayAttrs: &framework.DisplayAttributes{Sensitive: true}},
 			"ca_cert":      {Type: framework.TypeString, Description: "Optional PEM CA certificates in addition to system roots."},
-			"timeout":      {Type: framework.TypeDurationSecond, Default: 30, Description: "Request timeout, between 1s and 30s."},
+			"timeout":      {Type: framework.TypeDurationSecond, Default: int(maxPVERequestTimeout / time.Second), Description: "Request timeout, between 1s and 30s."},
 		},
 		Operations: map[logical.Operation]framework.OperationHandler{
 			logical.ReadOperation: &framework.PathOperation{
@@ -117,7 +117,7 @@ func (b *backend) configWrite(ctx context.Context, req *logical.Request, d *fram
 	if err != nil {
 		return nil, err
 	}
-	cfg := config{Timeout: 30 * time.Second}
+	cfg := config{Timeout: maxPVERequestTimeout}
 	if previous != nil {
 		cfg = *previous
 	}
@@ -198,7 +198,7 @@ func (c *config) validate() error {
 	if c.TokenSecret == "" || strings.ContainsAny(c.TokenSecret, "\r\n") {
 		return fmt.Errorf("token_secret must be nonempty and contain no line breaks")
 	}
-	if c.Timeout < time.Second || c.Timeout > 30*time.Second {
+	if c.Timeout < time.Second || c.Timeout > maxPVERequestTimeout {
 		return fmt.Errorf("timeout must be between 1s and 30s")
 	}
 	certificates := []byte(strings.TrimSpace(c.CACert))
