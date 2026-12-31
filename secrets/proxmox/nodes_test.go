@@ -37,13 +37,15 @@ func managementTokens(f *lifecycleFixture) int {
 
 func TestStandbyChangesNothing(t *testing.T) {
 	b, s, f := setupRootRotation(t)
+	issued := request(t, b, s, logical.ReadOperation, "creds/reader", nil)
+	requireSuccess(t, issued)
 	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "static-roles/reader", staticData()))
 	// An unfinished rotation of the active node: the replacement exists, its commit does not.
 	if _, err := b.HandleRequest(context.Background(), &logical.Request{Operation: logical.UpdateOperation, Path: "static-roles/reader",
 		Storage: rejectStaticStorage{s}, Data: map[string]interface{}{"rotation_period": "2h"}}); err == nil {
 		t.Fatal("expected an unfinished rotation")
 	}
-	if f.tokenCount() != 2 {
+	if f.tokenCount() != 3 {
 		t.Fatal("test did not leave a replacement behind")
 	}
 	f.mu.Lock()
@@ -54,6 +56,11 @@ func TestStandbyChangesNothing(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			node := otherNode(t, b, s, state)
+			for _, op := range []logical.Operation{logical.RenewOperation, logical.RevokeOperation} {
+				if _, err := operateLease(node, s, issued, op); !errors.Is(err, logical.ErrReadOnly) {
+					t.Errorf("%s was not forwarded: %v", op, err)
+				}
+			}
 			for _, call := range []struct {
 				path string
 				op   logical.Operation
@@ -85,7 +92,7 @@ func TestStandbyChangesNothing(t *testing.T) {
 		})
 	}
 	restartedRollback(t, b, s)
-	if f.tokenCount() != 1 {
+	if f.tokenCount() != 2 {
 		t.Fatal("the active node did not finish the recovery")
 	}
 }

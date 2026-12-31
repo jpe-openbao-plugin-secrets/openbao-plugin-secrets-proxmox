@@ -38,6 +38,9 @@ func leaseRecord(req *logical.Request) (*tokenRecord, error) {
 }
 
 func (b *backend) tokenRenew(ctx context.Context, req *logical.Request, _ *framework.FieldData) (*logical.Response, error) {
+	if b.readOnlyNode() {
+		return nil, logical.ErrReadOnly
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	record, err := leaseRecord(req)
@@ -102,6 +105,9 @@ func (b *backend) tokenRenew(ctx context.Context, req *logical.Request, _ *frame
 }
 
 func (b *backend) tokenRevoke(ctx context.Context, req *logical.Request, _ *framework.FieldData) (*logical.Response, error) {
+	if b.readOnlyNode() {
+		return nil, logical.ErrReadOnly
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	record, err := leaseRecord(req)

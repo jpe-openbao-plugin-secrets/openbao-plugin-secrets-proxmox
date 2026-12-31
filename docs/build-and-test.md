@@ -12,7 +12,7 @@ Enter the repository's development shell, then use the standard Go commands:
 nix develop
 go build -o openbao-plugin-secrets-proxmox ./secrets/proxmox/cmd
 go test -race ./...
-BAO_TEST_BINARY=bao go test -race -run TestOpenBaoMounts -v .
+BAO_TEST_BINARY=bao go test -race -run '^TestOpenBaoMounts$' -v ./secrets/proxmox
 ```
 
 The dependency baseline is Go 1.27, OpenBao SDK/API v2.7.1, and

@@ -90,7 +90,10 @@ func readConfig(ctx context.Context, s logical.Storage) (*config, error) {
 	return &cfg, nil
 }
 
-func (b *backend) configRead(ctx context.Context, req *logical.Request, _ *framework.FieldData) (*logical.Response, error) {
+func (b *backend) configRead(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
+	if err := d.ValidateStrict(); err != nil {
+		return logical.ErrorResponse("invalid configuration fields"), nil
+	}
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	cfg, err := readConfig(ctx, req.Storage)
