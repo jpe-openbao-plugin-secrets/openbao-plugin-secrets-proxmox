@@ -25,6 +25,8 @@ type pveClient struct {
 
 // The upstream client does not reject every unsuccessful HTTP status.
 // Enforce that boundary without retaining or logging response bodies.
+var errForbidden = errors.New("PVE refused the permission")
+
 type statusTransport struct{ base http.RoundTripper }
 
 // Proxmox returns the whole access list in one answer, and cleanup has to read it.
@@ -41,6 +43,9 @@ func (t statusTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 		_ = resp.Body.Close()
 		if resp.StatusCode == http.StatusUnauthorized {
 			return nil, pve.ErrNotAuthorized
+		}
+		if resp.StatusCode == http.StatusForbidden {
+			return nil, errForbidden
 		}
 		return nil, fmt.Errorf("unsuccessful PVE HTTP status %d", resp.StatusCode)
 	}
@@ -89,7 +94,7 @@ func pveError(operation string, err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("PVE %s canceled or timed out", operation)
 	}
-	if pve.IsNotAuthorized(err) {
+	if pve.IsNotAuthorized(err) || errors.Is(err, errForbidden) {
 		return fmt.Errorf("PVE %s denied; check the management credential and permissions", operation)
 	}
 	// Do not wrap upstream errors: they can contain credential-bearing response bodies.
