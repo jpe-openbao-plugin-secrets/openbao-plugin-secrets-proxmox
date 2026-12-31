@@ -5,3 +5,4 @@ bin/
 .omo/
 coverage.out
 /openbao-plugin-secrets-proxmox
+dist/

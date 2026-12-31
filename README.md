@@ -13,18 +13,17 @@ timestamp: 2026-10-03T16:52:45Z
 [license-badge]: https://img.shields.io/badge/license-Apache%202.0-blue.svg
 [license]: LICENSE
 
-This project implements dynamic credentials and Gate 3 rotation. It provides a
+This project implements dynamic credentials and token rotation. It provides a
 multiplexed OpenBao plugin, validated connection configuration, role storage,
 and renewable leased API tokens. Reading `creds/<name>` creates a
 privilege-separated token with its own ACL. OpenBao lease revocation and
 expiry delete the token. Writing a role performs validation without creating
 Proxmox resources.
 
-See the [implementation plan](docs/implementation-plan.md) for phase boundaries
-and acceptance gates. Local OpenBao tests use a TLS API fixture. Live Proxmox
-VE 9 acceptance remains pending, so Gate 2 is not yet accepted. Gate 3
-management and static-token rotation are available for local testing under
-the implementation exception. This is not a production release.
+The [API reference](docs/api.md) describes every engine path. The
+[permissions guide](docs/permissions.md) lists the Proxmox privileges the
+management token needs. Local tests use TLS fixtures; the live Proxmox
+acceptance test is opt-in through `BAO_ACC=1`.
 
 ## Build and test
 
@@ -33,9 +32,21 @@ commands, and what the local test suites cover.
 
 ## Installation
 
+Each release holds the plugin for Linux, macOS and Windows, a list of SHA-256
+checksums signed by the release workflow, and an SBOM per file. Check the
+signature and then the file:
+
+```sh
+cosign verify-blob --bundle checksums.txt.sigstore.json \
+  --certificate-identity https://github.com/jpe-openbao-plugin-secrets/openbao-plugin-secrets-proxmox/.github/workflows/release.yml@refs/heads/main \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com checksums.txt
+sha256sum --ignore-missing -c checksums.txt
+```
+
 Use a local OpenBao server configured with a writable `plugin_directory` and
 an authenticated `bao` CLI session with permission to register and mount
-plugins. Build for the operating system and architecture of that server.
+plugins. Take or build the file for the operating system and architecture of
+that server and name it `openbao-plugin-secrets-proxmox`.
 Set `PLUGIN_DIR` to its configured plugin directory before running:
 
 ```sh
@@ -48,10 +59,8 @@ bao secrets enable -path=proxmox openbao-plugin-secrets-proxmox
 ```
 
 This uses the OpenBao [plugin registration interface](https://openbao.org/docs/plugins/).
-The checksum identifies the locally built binary; it is not a release signature.
-The plugin reports the module version that Go stamps into the binary. A build
-from a tagged commit reports its tag; a build without version information
-reports none.
+The checksum ties the registration to this exact file.
+The release build sets the version reported by the plugin.
 
 ## Usage
 
@@ -77,13 +86,7 @@ bao read proxmox/config
 Use a token provisioned for your own non-production environment. The example
 endpoint and identities are placeholders.
 
-| Field | Meaning |
-| --- | --- |
-| `endpoint` | HTTPS Proxmox API endpoint. |
-| `token_id` | Full management token identifier: `user@realm!token`. |
-| `token_secret` | Management token secret; write-only and omitted from reads. |
-| `ca_cert` | Optional PEM CA certificate for the Proxmox endpoint. Supply with `ca_cert=@/path/to/ca.pem`. |
-| `timeout` | Request timeout duration; defaults to `30s`. |
+The [API reference](docs/api.md#config) lists every field.
 
 TLS certificate verification is required. There is no insecure TLS option.
 Before saving configuration, the plugin performs authenticated reads to verify
@@ -117,16 +120,7 @@ bao list proxmox/roles
 bao delete proxmox/roles/reader
 ```
 
-| Field | Meaning |
-| --- | --- |
-| `user` | Full target identity in `user@realm` form, distinct from the management user. |
-| `auto_create_user` | Whether issuance may create a missing `@pve` user; defaults to `false`. Existing users require engine ownership. |
-| `pve_role` | Proxmox role name; specify exactly one of `pve_role` or `privileges`. |
-| `privileges` | Privileges for a managed role, as a comma-delimited string or JSON string array; mutually exclusive with `pve_role`. |
-| `acl_path` | Proxmox ACL path for issuance, such as `/vms`. |
-| `propagate` | Whether the ACL applies to child paths; defaults to `false`. |
-| `ttl` | Optional lease duration; zero or omitted uses mount defaults. |
-| `max_ttl` | Optional maximum lease duration; zero or omitted uses mount defaults. |
+The [API reference](docs/api.md#rolesname) lists every field.
 
 The API supports read, write, and delete at `roles/<name>`, and list at `roles`.
 Role reads contain configuration only.
@@ -152,7 +146,8 @@ switch, recovery retires the predecessor. Failed retirement retains the
 verified replacement and its recovery record. Repeating the rotation write or
 the SDK rollback callback completes recovery; configuration writes are blocked
 while recovery is pending. These behaviors have local fixture coverage, with
-live PVE acceptance pending.
+live PVE acceptance pending. When the predecessor cannot be deleted, the error
+names its token ID.
 
 ### Dynamic credentials
 
@@ -217,9 +212,10 @@ bao delete proxmox/static-roles/reader
 `static-creds/<name>` returns the current `token_id`, `token_id_full`, and
 `secret`, with `rotation_period`, `last_rotation`, `next_rotation`, and `ttl`.
 Repeated reads return the same credential until rotation. There is no OpenBao
-lease. The response's `ttl` counts down to scheduled rotation; it is not a
-Proxmox expiration deadline. Static tokens have no Proxmox expiry, so rotation
-requires the engine to run and reach the Proxmox API.
+lease. The response's `ttl` counts down to scheduled rotation; it is not the
+Proxmox expiration deadline. Proxmox ends a static token by itself two rotation
+periods and 10 minutes after it was made. So a token survives one missed
+rotation, but clients lose access when the engine cannot rotate for longer.
 
 The engine verifies the replacement's privilege separation and ACL before
 committing its secret, role settings, and next rotation time together in
@@ -228,12 +224,15 @@ owned role. The native periodic callback rotates due roles and retries pending
 recovery. Stored schedules survive restart. A failed retirement preserves the
 committed replacement for authorized reads.
 
-Write-ahead recovery records contain identities without secrets. Recovery
-removes an uncommitted replacement or retires a predecessor after commit.
-Deleting a static role records a durable deletion intent, removes the readable
-credential, and cleans up its owned resources. Recovery retries incomplete
-deletion after restart. Dynamic expiry cleanup skips static tokens. Each mount
-keeps its own static credentials and schedule.
+Recovery works as it does for the management token. Deleting a static role
+removes the readable credential and its owned resources, and recovery retries
+an incomplete deletion after restart.
+
+### Several OpenBao nodes
+
+Only the active node changes anything at Proxmox. A standby node forwards every
+request that issues, rotates, or deletes a token. After a change of the active
+node, the new one finishes what the recovery records describe.
 
 ## Design references
 

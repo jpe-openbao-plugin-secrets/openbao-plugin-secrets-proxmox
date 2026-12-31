@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package proxmox
 
 import (
@@ -29,6 +31,8 @@ type lifecycleFixture struct {
 	nullTokens      bool
 	nullRole        bool
 	privsepRejected bool
+	changes         int    // requests other than GET
+	loseAnswer      string // the POST to this path prefix works, but its answer is lost
 }
 
 func newLifecycleFixture(t *testing.T) *lifecycleFixture {
@@ -56,6 +60,9 @@ func (f *lifecycleFixture) serve(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	path := strings.TrimPrefix(r.URL.Path, "/api2/json")
+	if r.Method != http.MethodGet {
+		f.changes++
+	}
 	if f.failCount > 0 && r.Method == f.failMethod && (f.failPath == "" || strings.HasPrefix(path, f.failPath)) {
 		f.failCount--
 		w.WriteHeader(http.StatusInternalServerError)
@@ -230,6 +237,11 @@ func (f *lifecycleFixture) serve(w http.ResponseWriter, r *http.Request) {
 		data = map[string]interface{}{r.URL.Query().Get("path"): map[string]bool{"VM.Audit": true, "Sys.Audit": true}}
 	default:
 		w.WriteHeader(http.StatusNotFound)
+		return
+	}
+	if f.loseAnswer != "" && r.Method == http.MethodPost && strings.HasPrefix(path, f.loseAnswer) {
+		f.loseAnswer = ""
+		w.WriteHeader(http.StatusServiceUnavailable)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")

@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package proxmox
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 	"time"
 
@@ -24,10 +27,19 @@ type rootRotation struct {
 func pathConfigRotateRoot(b *backend) *framework.Path {
 	return &framework.Path{
 		Pattern: "config/rotate-root$",
+		Fields:  map[string]*framework.FieldSchema{},
 		Operations: map[logical.Operation]framework.OperationHandler{
-			logical.UpdateOperation: &framework.PathOperation{Callback: b.rotateRoot, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true},
+			logical.UpdateOperation: &framework.PathOperation{
+				Callback: b.rotateRoot, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "rotate"},
+				Responses: map[int][]framework.Response{http.StatusOK: {{Description: "The replacement management token identifier.", Fields: map[string]*framework.FieldSchema{
+					"token_id": {Type: framework.TypeString, Description: "Replacement management token identifier."},
+				}}}},
+			},
 		},
-		HelpSynopsis: "Privately replace the dedicated management token and retire its predecessor.",
+		HelpSynopsis:    "Privately replace the dedicated management token and retire its predecessor.",
+		HelpDescription: "Create and verify a replacement for the engine's dedicated management token. This requires a valid configured token and returns the new token ID.",
+		DisplayAttrs:    &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationSuffix: "root-token"},
 	}
 }
 
@@ -171,12 +183,13 @@ func (b *backend) rotateRoot(ctx context.Context, req *logical.Request, d *frame
 		return nil, err
 	}
 	if err := putRecord(ctx, req.Storage, "config", &next); err != nil {
+		b.client = nil // The write may have landed; recovery reads the stored credential.
 		return nil, err
 	}
 	c.transport.CloseIdleConnections()
 	b.client = client
 	if err := b.recoverRootLocked(ctx, req.Storage, rotation); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("management token was replaced, but retiring %s is pending: %w", rotation.OldID, err)
 	}
 	if err := framework.DeleteWAL(ctx, req.Storage, walID); err != nil {
 		return nil, fmt.Errorf("cannot commit management rotation")

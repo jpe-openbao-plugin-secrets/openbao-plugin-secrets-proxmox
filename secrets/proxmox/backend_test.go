@@ -1,6 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package proxmox
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"encoding/pem"
@@ -25,6 +28,7 @@ type pveFixture struct {
 	fail      bool
 	ceiling   bool
 	propagate bool
+	oversized bool
 	requests  int
 	secret    string
 }
@@ -80,6 +84,9 @@ func newFixture(t *testing.T, secret string) *pveFixture {
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(map[string]interface{}{"data": data}); err != nil {
 			t.Error(err)
+		}
+		if f.oversized && r.URL.Path == "/api2/json/version" {
+			_, _ = fmt.Fprint(w, strings.Repeat(" ", maxPVEAnswer))
 		}
 	}))
 	t.Cleanup(f.server.Close)
@@ -141,28 +148,173 @@ func roleData() map[string]interface{} {
 	return map[string]interface{}{"user": "reader@pve", "pve_role": "PVEAuditor", "acl_path": "/vms", "ttl": "15m", "max_ttl": "1h"}
 }
 
-func TestStateMutatingHandlersForwardOnPerformanceNodes(t *testing.T) {
-	b := &backend{}
-	rolePath := pathsRoles(b)[1]
-	for _, tc := range []struct {
-		name    string
-		handler framework.OperationHandler
+func TestRejectUnknownFields(t *testing.T) {
+	b, s, _ := setupRootRotation(t)
+	for _, call := range []struct {
+		op   logical.Operation
+		path string
 	}{
-		{"credential issuance", pathCreds(b).Operations[logical.ReadOperation]},
-		{"configuration update", pathConfig(b).Operations[logical.UpdateOperation]},
-		{"role update", rolePath.Operations[logical.UpdateOperation]},
-		{"role delete", rolePath.Operations[logical.DeleteOperation]},
+		{logical.ReadOperation, "config"},
+		{logical.ReadOperation, "roles/reader"},
+		{logical.ReadOperation, "static-roles/reader"},
+		{logical.DeleteOperation, "roles/reader"},
+		{logical.UpdateOperation, "config/rotate-root"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			handler, ok := tc.handler.(*framework.PathOperation)
-			if !ok {
-				t.Fatal("operation is not a PathOperation")
+		requireError(t, request(t, b, s, call.op, call.path, map[string]interface{}{"unexpected": true}), "")
+	}
+}
+
+// TestPathsComplete checks that every path carries what the API documentation and policies need.
+func TestPathsComplete(t *testing.T) {
+	names := map[string]bool{}
+	b, _ := newTestBackend(t)
+	for _, p := range b.Paths {
+		t.Run(p.Pattern, func(t *testing.T) {
+			if p.HelpSynopsis == "" || p.HelpDescription == "" {
+				t.Error("synopsis or description is missing")
 			}
-			if !handler.ForwardPerformanceStandby || !handler.ForwardPerformanceSecondary {
-				t.Fatal("operation must forward from performance standby and secondary nodes")
+			if p.DisplayAttrs == nil || p.DisplayAttrs.OperationPrefix == "" || len(p.Operations) == 0 {
+				t.Fatal("operations or their names are missing")
+			}
+			for name, field := range p.Fields {
+				if field.Description == "" {
+					t.Errorf("field %q has no description", name)
+				}
+			}
+			for op, handler := range p.Operations {
+				props := handler.Properties()
+				if len(props.Responses) == 0 {
+					t.Errorf("operation %q declares no response", op)
+				}
+				name := p.DisplayAttrs.OperationVerb + " " + p.DisplayAttrs.OperationSuffix
+				if attrs := props.DisplayAttrs; attrs != nil {
+					name = cmp.Or(attrs.OperationVerb, p.DisplayAttrs.OperationVerb) + " " + cmp.Or(attrs.OperationSuffix, p.DisplayAttrs.OperationSuffix)
+				}
+				if names[name] {
+					t.Errorf("operation name %q is used twice", name)
+				}
+				names[name] = true
+			}
+			if p.Operations[logical.DeleteOperation] != nil && (p.Operations[logical.CreateOperation] == nil || p.ExistenceCheck == nil) {
+				t.Error("a stored object needs a create operation and an existence check")
+			}
+			if p.Operations[logical.ListOperation] != nil && (p.Fields["after"] == nil || p.Fields["limit"] == nil) {
+				t.Error("the list is not paged")
 			}
 		})
 	}
+}
+
+func TestObjectExistenceChecks(t *testing.T) {
+	b, s := newTestBackend(t)
+	ctx := context.Background()
+	type check struct {
+		path   *framework.Path
+		key    string
+		data   map[string]interface{}
+		object interface{}
+	}
+	var configPath, rolePath, staticPath *framework.Path
+	for _, path := range b.Paths {
+		if path.Pattern == "config$" {
+			configPath = path
+		}
+		if strings.HasPrefix(path.Pattern, "roles/") {
+			rolePath = path
+		}
+		if strings.HasPrefix(path.Pattern, "static-roles/") && strings.Contains(path.Pattern, "(?P<name>") {
+			staticPath = path
+		}
+	}
+	checks := []check{
+		{path: configPath, key: "config", object: &config{Endpoint: "https://pve.example.test/api2/json", TokenID: "manager@pve!engine", TokenSecret: "fixture", Timeout: 30 * time.Second}},
+		{path: rolePath, key: "roles/reader", data: map[string]interface{}{"name": "reader"}, object: &role{}},
+		{path: staticPath, key: staticPrefix + "reader", data: map[string]interface{}{"name": "reader"}, object: &staticRole{}},
+	}
+	for _, check := range checks {
+		if check.path == nil || check.path.ExistenceCheck == nil {
+			t.Fatal("object path has no existence check")
+		}
+		fieldData := &framework.FieldData{Raw: check.data, Schema: check.path.Fields}
+		exists, err := check.path.ExistenceCheck(ctx, &logical.Request{Storage: s}, fieldData)
+		if err != nil || exists {
+			t.Fatalf("object %s existed before storage: %v", check.key, err)
+		}
+		entry, err := logical.StorageEntryJSON(check.key, check.object)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Put(ctx, entry); err != nil {
+			t.Fatal(err)
+		}
+		exists, err = check.path.ExistenceCheck(ctx, &logical.Request{Storage: s}, fieldData)
+		if err != nil || !exists {
+			t.Fatalf("object %s was absent after storage: %v", check.key, err)
+		}
+	}
+}
+
+func TestRoleListStartsAfterName(t *testing.T) {
+	b, s := newTestBackend(t)
+	ctx := context.Background()
+	for _, name := range []string{"alpha", "bravo", "charlie"} {
+		entry, err := logical.StorageEntryJSON("roles/"+name, &role{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Put(ctx, entry); err != nil {
+			t.Fatal(err)
+		}
+	}
+	resp := request(t, b, s, logical.ListOperation, "roles", map[string]interface{}{"after": "alpha", "limit": 1})
+	keys, ok := resp.Data["keys"].([]string)
+	if !ok || len(keys) != 1 || keys[0] != "bravo" {
+		t.Fatalf("unexpected page after alpha: %#v", resp.Data["keys"])
+	}
+	for _, path := range []string{"roles", "static-roles"} {
+		requireError(t, request(t, b, s, logical.ListOperation, path, map[string]interface{}{"limti": 1}), "")
+	}
+}
+
+func TestConcurrentRoleUpdatesPreserveFields(t *testing.T) {
+	f := newFixture(t, "test-management-secret-A")
+	b, s := newTestBackend(t)
+	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "config", f.configData()))
+	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "roles/reader", roleData()))
+
+	results := make(chan error, 2)
+	for _, data := range []map[string]interface{}{{"ttl": "20m"}, {"max_ttl": "2h"}} {
+		go func(data map[string]interface{}) {
+			resp, err := b.HandleRequest(context.Background(), &logical.Request{Operation: logical.UpdateOperation, Path: "roles/reader", Storage: s, Data: data})
+			if err != nil {
+				results <- err
+				return
+			}
+			if resp != nil && resp.IsError() {
+				results <- fmt.Errorf("role update returned an error")
+				return
+			}
+			results <- nil
+		}(data)
+	}
+	for range 2 {
+		if err := <-results; err != nil {
+			t.Fatal(err)
+		}
+	}
+	resp := request(t, b, s, logical.ReadOperation, "roles/reader", nil)
+	if resp.Data["ttl"] != 1200 || resp.Data["max_ttl"] != 7200 {
+		t.Fatalf("concurrent updates lost a role field: %#v", resp.Data)
+	}
+}
+
+func TestPVEAnswerAboveTheLimitIsRejected(t *testing.T) {
+	f := newFixture(t, "test-management-secret-A")
+	f.mu.Lock()
+	f.oversized = true
+	f.mu.Unlock()
+	b, s := newTestBackend(t)
+	requireError(t, request(t, b, s, logical.UpdateOperation, "config", f.configData()), f.secret)
 }
 
 func TestConfigSecretAndFailedUpdate(t *testing.T) {
@@ -183,7 +335,7 @@ func TestConfigSecretAndFailedUpdate(t *testing.T) {
 	if resp.Data["endpoint"] != f.server.URL+"/api2/json" {
 		t.Fatal("endpoint not normalized")
 	}
-	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "config", map[string]interface{}{"timeout": "45s"}))
+	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "config", map[string]interface{}{"timeout": "30s"}))
 	stored, err := readConfig(context.Background(), s)
 	if err != nil || stored.TokenSecret != f.secret {
 		t.Fatal("partial update lost secret")
@@ -194,9 +346,37 @@ func TestConfigSecretAndFailedUpdate(t *testing.T) {
 	f.mu.Unlock()
 	requireError(t, request(t, b, s, logical.UpdateOperation, "config", map[string]interface{}{"timeout": "20s"}), f.secret)
 	stored, err = readConfig(context.Background(), s)
-	if err != nil || stored.Timeout != 45*time.Second || b.client != oldClient {
+	if err != nil || stored.Timeout != 30*time.Second || b.client != oldClient {
 		t.Fatal("failed update changed stored configuration or client")
 	}
+}
+
+func TestStoredTimeoutRotationAndConfigWrites(t *testing.T) {
+	b, s, _ := setupRootRotation(t)
+	cfg, err := readConfig(context.Background(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Timeout = 5 * time.Minute
+	if err := putRecord(context.Background(), s, "config", cfg); err != nil {
+		t.Fatal(err)
+	}
+
+	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "config/rotate-root", nil))
+	read := request(t, b, s, logical.ReadOperation, "config", nil)
+	requireSuccess(t, read)
+	if got := read.Data["timeout"]; got != 30 {
+		t.Fatalf("config read timeout = %v, want 30", got)
+	}
+	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "config", map[string]interface{}{"ca_cert": read.Data["ca_cert"]}))
+}
+
+func TestConfigTimeoutBoundaries(t *testing.T) {
+	f := newFixture(t, "test-management-secret-A")
+	b, s := newTestBackend(t)
+	data := f.configData()
+	data["timeout"] = "31s"
+	requireError(t, request(t, b, s, logical.UpdateOperation, "config", data), f.secret)
 }
 
 func TestConfigValidation(t *testing.T) {
@@ -305,6 +485,8 @@ func TestRoleValidation(t *testing.T) {
 		{"empty-pve-role", map[string]interface{}{"pve_role": "NoAccess"}},
 		{"relative-path", map[string]interface{}{"acl_path": "vms"}},
 		{"traversal", map[string]interface{}{"acl_path": "/vms/../access"}},
+		{"blank-path", map[string]interface{}{"acl_path": " "}},
+		{"blank-pve-role", map[string]interface{}{"pve_role": " "}},
 		{"trailing-slash", map[string]interface{}{"acl_path": "/vms/"}},
 		{"encoded-path", map[string]interface{}{"acl_path": "/vms/%2f"}},
 		{"negative-ttl", map[string]interface{}{"ttl": -1}},

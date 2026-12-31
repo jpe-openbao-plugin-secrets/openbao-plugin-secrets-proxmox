@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package proxmox
 
 import (
@@ -38,6 +40,21 @@ func restartedRollback(t *testing.T, b *backend, s logical.Storage) {
 		t.Fatalf("restart recovery failed: %v", err)
 	}
 }
+
+func TestExpiredStaticCredentialIsUnavailable(t *testing.T) {
+	b, s, _ := setupStatic(t)
+	ctx := context.Background()
+	r, err := readStaticRole(ctx, s, "reader")
+	if err != nil || r == nil || r.Credential == nil {
+		t.Fatal("missing static credential")
+	}
+	r.Credential.Record.ExpiresAt = time.Now().Unix() - 1
+	if err := putRecord(ctx, s, staticPrefix+"reader", r); err != nil {
+		t.Fatal(err)
+	}
+	requireError(t, request(t, b, s, logical.ReadOperation, "static-creds/reader", nil), r.Credential.Secret)
+}
+
 func TestStaticScheduleAndDynamicIsolation(t *testing.T) {
 	b, s, f := setupStatic(t)
 	first := request(t, b, s, logical.ReadOperation, "static-creds/reader", nil)
@@ -58,8 +75,11 @@ func TestStaticScheduleAndDynamicIsolation(t *testing.T) {
 		t.Fatal(err)
 	}
 	old := r.Credential.Record
-	if old.ExpiresAt != 0 || old.StaticRole != "reader" {
-		t.Fatal("static token has dynamic expiration")
+	f.mu.Lock()
+	expires := int64(f.tokens[old.User][old.TokenID].Expire)
+	f.mu.Unlock()
+	if old.StaticRole != "reader" || expires != old.IssuedAt+2*3600+600 {
+		t.Fatalf("static token ends at %d at Proxmox, issued at %d", expires, old.IssuedAt)
 	}
 	dynamic := request(t, b, s, logical.ReadOperation, "creds/reader", nil)
 	requireSuccess(t, dynamic)

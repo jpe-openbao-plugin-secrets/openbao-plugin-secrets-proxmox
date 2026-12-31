@@ -1,14 +1,19 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package proxmox
 
 import (
+	"bytes"
 	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/url"
 	"strings"
+	"time"
 
 	pve "github.com/luthermonson/go-proxmox"
 )
@@ -20,7 +25,14 @@ type pveClient struct {
 
 // The upstream client does not reject every unsuccessful HTTP status.
 // Enforce that boundary without retaining or logging response bodies.
+var errForbidden = errors.New("PVE refused the permission")
+
 type statusTransport struct{ base http.RoundTripper }
+
+// Proxmox returns the whole access list in one answer, and cleanup has to read it.
+const maxPVEAnswer = 16 << 20
+
+const maxPVERequestTimeout = 30 * time.Second
 
 func (t statusTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	resp, err := t.base.RoundTrip(req)
@@ -29,15 +41,31 @@ func (t statusTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		_ = resp.Body.Close()
-		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		if resp.StatusCode == http.StatusUnauthorized {
 			return nil, pve.ErrNotAuthorized
+		}
+		if resp.StatusCode == http.StatusForbidden {
+			return nil, errForbidden
 		}
 		return nil, fmt.Errorf("unsuccessful PVE HTTP status %d", resp.StatusCode)
 	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxPVEAnswer+1))
+	_ = resp.Body.Close()
+	if err != nil {
+		return nil, fmt.Errorf("cannot read PVE response")
+	}
+	if len(body) > maxPVEAnswer {
+		return nil, fmt.Errorf("PVE response exceeds 16 MiB")
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(body))
+	resp.ContentLength = int64(len(body))
 	return resp, nil
 }
 
 func newPVEClient(cfg *config) (*pveClient, error) {
+	if cfg.Timeout < time.Second || cfg.Timeout > maxPVERequestTimeout {
+		return nil, fmt.Errorf("invalid PVE request timeout")
+	}
 	roots, err := x509.SystemCertPool()
 	if err != nil {
 		return nil, fmt.Errorf("cannot load system CA certificates")
@@ -66,7 +94,7 @@ func pveError(operation string, err error) error {
 	if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 		return fmt.Errorf("PVE %s canceled or timed out", operation)
 	}
-	if pve.IsNotAuthorized(err) {
+	if pve.IsNotAuthorized(err) || errors.Is(err, errForbidden) {
 		return fmt.Errorf("PVE %s denied; check the management credential and permissions", operation)
 	}
 	// Do not wrap upstream errors: they can contain credential-bearing response bodies.

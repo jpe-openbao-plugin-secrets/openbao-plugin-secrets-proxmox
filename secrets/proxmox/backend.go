@@ -1,14 +1,15 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package proxmox
 
 import (
 	"context"
 	"fmt"
-	"runtime/debug"
-	"strings"
 	"sync"
 	"time"
 
 	"github.com/openbao/openbao/sdk/v2/framework"
+	"github.com/openbao/openbao/sdk/v2/helper/consts"
 	"github.com/openbao/openbao/sdk/v2/logical"
 )
 
@@ -19,21 +20,15 @@ type backend struct {
 	client *pveClient
 }
 
-// runningVersion reports the semantic version Go stamped into the plugin binary.
-// OpenBao requires a leading "v"; unversioned builds report nothing.
-func runningVersion() string {
-	if info, ok := debug.ReadBuildInfo(); ok && strings.HasPrefix(info.Main.Version, "v") {
-		return info.Main.Version
-	}
-	return ""
-}
+// version is set by the release build.
+var version string
 
 func Factory(ctx context.Context, conf *logical.BackendConfig) (logical.Backend, error) {
 	b := &backend{}
 	b.Backend = &framework.Backend{
 		Help:           "Issue and revoke leased, privilege-separated Proxmox VE 9 API tokens.",
 		BackendType:    logical.TypeLogical,
-		RunningVersion: runningVersion(),
+		RunningVersion: version,
 		PathsSpecial: &logical.Paths{
 			SealWrapStorage: []string{"config", staticPrefix},
 		},
@@ -49,6 +44,13 @@ func Factory(ctx context.Context, conf *logical.BackendConfig) (logical.Backend,
 		return nil, err
 	}
 	return b, nil
+}
+
+// readOnlyNode reports whether another node owns the storage. OpenBao runs the
+// periodic callbacks on standby nodes too, where they would see the active
+// node's unfinished work and delete it at the provider.
+func (b *backend) readOnlyNode() bool {
+	return b.System().ReplicationState().HasState(consts.ReplicationPerformanceStandby | consts.ReplicationPerformanceSecondary)
 }
 
 func (b *backend) invalidate(_ context.Context, key string) {

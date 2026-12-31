@@ -1,9 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+
 package proxmox
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"sort"
 	"strings"
 	"time"
@@ -42,9 +45,22 @@ func pathCreds(b *backend) *framework.Path {
 		Pattern: "creds/" + framework.GenericNameRegex("name") + "$",
 		Fields:  map[string]*framework.FieldSchema{"name": {Type: framework.TypeString, Description: "Credential role name."}},
 		Operations: map[logical.Operation]framework.OperationHandler{
-			logical.ReadOperation: &framework.PathOperation{Callback: b.credsRead, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true},
+			logical.ReadOperation: &framework.PathOperation{
+				Callback: b.credsRead, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,
+				DisplayAttrs: &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationVerb: "issue"},
+				Responses: map[int][]framework.Response{
+					http.StatusOK: {{Description: "Issued token identity and secret with lease metadata.", Fields: map[string]*framework.FieldSchema{
+						"token_id":      {Type: framework.TypeString, Description: "Token identifier."},
+						"token_id_full": {Type: framework.TypeString, Description: "Full user and token identifier."},
+						"secret":        {Type: framework.TypeString, Description: "Issued token secret.", DisplayAttrs: &framework.DisplayAttributes{Sensitive: true}},
+					}}},
+					http.StatusNoContent: {{Description: "The named role does not exist."}},
+				},
+			},
 		},
-		HelpSynopsis: "Issue a renewable, leased privilege-separated API token.",
+		HelpSynopsis:    "Issue a renewable, leased privilege-separated API token.",
+		HelpDescription: "Issue a leased API token from a configured role. This requires a valid engine configuration and role; the response contains the token identity, secret and lease metadata.",
+		DisplayAttrs:    &framework.DisplayAttributes{OperationPrefix: "proxmox", OperationSuffix: "credentials"},
 	}
 }
 
@@ -196,9 +212,6 @@ func prepareToken(ctx context.Context, storage logical.Storage, c *pveClient, r 
 		if existing.RoleID == record.RoleID {
 			return nil, false, fmt.Errorf("cannot allocate an unused role identity")
 		}
-	}
-	if ttl == 0 {
-		record.ExpiresAt = 0
 	}
 	return record, createUser, nil
 }

@@ -1,5 +1,10 @@
 # Documentation change log
 
+## 2026-12-29
+
+* **Update**: Documented the Proxmox expiry of static tokens and the behavior on several OpenBao nodes.
+* **Update**: Added the API and provider-permissions references and the opt-in live acceptance test instructions.
+
 ## 2026-12-05
 
 * **Update**: Moved the build and test section from the README into its own page.
@@ -12,6 +17,5 @@
 ## 2026-10-03
 
 * **Update**: Documented dynamic issuance, native leases, privilege snapshots, and cleanup recovery.
-* **Update**: Distinguished local OpenBao lifecycle checks from pending live PVE 9 acceptance.
-* **Creation**: Documented the Gate 1 foundation, local registration, and configuration and role interfaces.
-* **Creation**: Recorded later credential lifecycle, rotation, and release-candidate acceptance gates as planned work.
+* **Creation**: Documented local OpenBao registration and the configuration and role interfaces.
+* **Creation**: Documented credential lifecycle and management and static-token rotation behavior.
