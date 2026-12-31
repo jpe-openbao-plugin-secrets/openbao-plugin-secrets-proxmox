@@ -28,6 +28,9 @@ func TestRevocationRequiresUnauthorized(t *testing.T) {
 		if err == nil || pve.IsNotAuthorized(err) != (status == http.StatusUnauthorized) {
 			t.Errorf("unexpected revocation result for HTTP %d: %v", status, err)
 		}
+		if got := pveError("probe", err).Error(); !strings.Contains(got, "denied") {
+			t.Fatalf("HTTP %d: %s", status, got)
+		}
 	}
 }
 
