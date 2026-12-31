@@ -27,6 +27,7 @@ type rootRotation struct {
 func pathConfigRotateRoot(b *backend) *framework.Path {
 	return &framework.Path{
 		Pattern: "config/rotate-root$",
+		Fields:  map[string]*framework.FieldSchema{},
 		Operations: map[logical.Operation]framework.OperationHandler{
 			logical.UpdateOperation: &framework.PathOperation{
 				Callback: b.rotateRoot, ForwardPerformanceStandby: true, ForwardPerformanceSecondary: true,

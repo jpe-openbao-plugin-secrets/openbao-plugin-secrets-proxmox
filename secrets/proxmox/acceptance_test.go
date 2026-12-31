@@ -5,6 +5,8 @@ package proxmox
 import (
 	"context"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
@@ -13,6 +15,21 @@ import (
 	pve "github.com/luthermonson/go-proxmox"
 	"github.com/openbao/openbao/sdk/v2/logical"
 )
+
+func TestRevocationRequiresUnauthorized(t *testing.T) {
+	for _, status := range []int{http.StatusUnauthorized, http.StatusForbidden} {
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			w.WriteHeader(status)
+		}))
+		t.Cleanup(server.Close)
+		client := server.Client()
+		client.Transport = statusTransport{base: client.Transport}
+		_, err := client.Get(server.URL)
+		if err == nil || pve.IsNotAuthorized(err) != (status == http.StatusUnauthorized) {
+			t.Errorf("unexpected revocation result for HTTP %d: %v", status, err)
+		}
+	}
+}
 
 func TestAcceptance(t *testing.T) {
 	if os.Getenv("BAO_ACC") != "1" {
@@ -93,7 +110,7 @@ func TestAcceptance(t *testing.T) {
 	if version, err := issuedClient.api.Version(ctx); err != nil || version == nil {
 		t.Fatal("issued token was not accepted by the Proxmox version endpoint")
 	}
-	if _, err := operateLease(b, storage, issued, logical.RevokeOperation); err != nil {
+	if resp, err := operateLease(b, storage, issued, logical.RevokeOperation); err != nil || (resp != nil && resp.IsError()) {
 		t.Fatal("acceptance lease revocation failed")
 	}
 

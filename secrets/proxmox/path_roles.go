@@ -124,6 +124,9 @@ func (r *role) data() map[string]interface{} {
 }
 
 func (b *backend) roleRead(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
+	if err := d.ValidateStrict(); err != nil {
+		return logical.ErrorResponse("invalid role fields"), nil
+	}
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	r, err := readRole(ctx, req.Storage, d.Get("name").(string))
@@ -148,6 +151,9 @@ func (b *backend) rolesList(ctx context.Context, req *logical.Request, d *framew
 }
 
 func (b *backend) roleDelete(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
+	if err := d.ValidateStrict(); err != nil {
+		return logical.ErrorResponse("invalid role fields"), nil
+	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return nil, req.Storage.Delete(ctx, "roles/"+d.Get("name").(string))

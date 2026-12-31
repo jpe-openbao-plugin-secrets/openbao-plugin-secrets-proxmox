@@ -40,6 +40,21 @@ func restartedRollback(t *testing.T, b *backend, s logical.Storage) {
 		t.Fatalf("restart recovery failed: %v", err)
 	}
 }
+
+func TestExpiredStaticCredentialIsUnavailable(t *testing.T) {
+	b, s, _ := setupStatic(t)
+	ctx := context.Background()
+	r, err := readStaticRole(ctx, s, "reader")
+	if err != nil || r == nil || r.Credential == nil {
+		t.Fatal("missing static credential")
+	}
+	r.Credential.Record.ExpiresAt = time.Now().Unix() - 1
+	if err := putRecord(ctx, s, staticPrefix+"reader", r); err != nil {
+		t.Fatal(err)
+	}
+	requireError(t, request(t, b, s, logical.ReadOperation, "static-creds/reader", nil), r.Credential.Secret)
+}
+
 func TestStaticScheduleAndDynamicIsolation(t *testing.T) {
 	b, s, f := setupStatic(t)
 	first := request(t, b, s, logical.ReadOperation, "static-creds/reader", nil)

@@ -57,10 +57,6 @@ func newFixture(t *testing.T, secret string) *pveFixture {
 		var data interface{}
 		switch r.URL.Path {
 		case "/api2/json/version":
-			if f.oversized {
-				_, _ = fmt.Fprint(w, strings.Repeat("x", maxPVEAnswer+1))
-				return
-			}
 			data = map[string]string{"version": f.version, "release": "9.0"}
 		case "/api2/json/access/users/manager@pve", "/api2/json/access/users/reader@pve":
 			data = map[string]interface{}{"enable": 1}
@@ -88,6 +84,9 @@ func newFixture(t *testing.T, secret string) *pveFixture {
 		w.Header().Set("Content-Type", "application/json")
 		if err := json.NewEncoder(w).Encode(map[string]interface{}{"data": data}); err != nil {
 			t.Error(err)
+		}
+		if f.oversized && r.URL.Path == "/api2/json/version" {
+			_, _ = fmt.Fprint(w, strings.Repeat(" ", maxPVEAnswer))
 		}
 	}))
 	t.Cleanup(f.server.Close)
@@ -147,6 +146,22 @@ func requireError(t *testing.T, resp *logical.Response, secret string) {
 
 func roleData() map[string]interface{} {
 	return map[string]interface{}{"user": "reader@pve", "pve_role": "PVEAuditor", "acl_path": "/vms", "ttl": "15m", "max_ttl": "1h"}
+}
+
+func TestRejectUnknownFields(t *testing.T) {
+	b, s, _ := setupRootRotation(t)
+	for _, call := range []struct {
+		op   logical.Operation
+		path string
+	}{
+		{logical.ReadOperation, "config"},
+		{logical.ReadOperation, "roles/reader"},
+		{logical.ReadOperation, "static-roles/reader"},
+		{logical.DeleteOperation, "roles/reader"},
+		{logical.UpdateOperation, "config/rotate-root"},
+	} {
+		requireError(t, request(t, b, s, call.op, call.path, map[string]interface{}{"unexpected": true}), "")
+	}
 }
 
 // TestPathsComplete checks that every path carries what the API documentation and policies need.

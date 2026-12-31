@@ -39,7 +39,7 @@ func (t statusTransport) RoundTrip(req *http.Request) (*http.Response, error) {
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		_ = resp.Body.Close()
-		if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
+		if resp.StatusCode == http.StatusUnauthorized {
 			return nil, pve.ErrNotAuthorized
 		}
 		return nil, fmt.Errorf("unsuccessful PVE HTTP status %d", resp.StatusCode)

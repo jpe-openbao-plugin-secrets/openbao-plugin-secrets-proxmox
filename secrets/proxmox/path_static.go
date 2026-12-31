@@ -142,6 +142,9 @@ func (b *backend) staticList(ctx context.Context, req *logical.Request, d *frame
 	return logical.ListResponse(names), err
 }
 func (b *backend) staticRoleRead(ctx context.Context, req *logical.Request, d *framework.FieldData) (*logical.Response, error) {
+	if err := d.ValidateStrict(); err != nil {
+		return logical.ErrorResponse("invalid static role fields"), nil
+	}
 	b.mu.RLock()
 	defer b.mu.RUnlock()
 	r, err := readStaticRole(ctx, req.Storage, d.Get("name").(string))
@@ -175,7 +178,11 @@ func (b *backend) staticCredsRead(ctx context.Context, req *logical.Request, d *
 	if cfg == nil || c.Record.User == managementUser(cfg.TokenID) || c.Secret == "" {
 		return nil, fmt.Errorf("invalid static credential owner")
 	}
-	ttl := c.NextRotation - time.Now().Unix()
+	now := time.Now().Unix()
+	if c.Record.ExpiresAt <= now {
+		return logical.ErrorResponse("static credential has expired"), nil
+	}
+	ttl := c.NextRotation - now
 	if ttl < 0 {
 		ttl = 0
 	}
