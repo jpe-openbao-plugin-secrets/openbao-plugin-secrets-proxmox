@@ -51,7 +51,7 @@ func newFixture(t *testing.T, secret string) *pveFixture {
 		}
 		if f.fail {
 			w.WriteHeader(http.StatusInternalServerError)
-			fmt.Fprint(w, f.secret)
+			_, _ = fmt.Fprint(w, f.secret)
 			return
 		}
 		var data interface{}

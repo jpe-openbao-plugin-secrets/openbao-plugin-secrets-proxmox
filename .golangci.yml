@@ -1,0 +1,17 @@
+version: "2"
+linters:
+  # Added to the default set: errcheck, govet, ineffassign, staticcheck, unused.
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+  exclusions:
+    rules:
+      # These tests start the program under test and read the file they have just built.
+      - path: openbao_(cluster|integration)_test\.go$
+        linters: [gosec]
+        text: "^(G204|G304|G702):"
+      # tokenPrefix is a storage path, and the tests hold made-up token secrets.
+      - path: (path_creds|_test)\.go$
+        linters: [gosec]
+        text: "^G101:"

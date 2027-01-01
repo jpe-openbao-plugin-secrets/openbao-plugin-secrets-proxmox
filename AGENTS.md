@@ -7,4 +7,4 @@ Read `~/.agents/agentsmd/rules/on-demand/openbao-plugins.md` before you change a
 - Every path is complete: `TestPathsComplete` has to pass. An unknown field is refused.
 - Never log a sensitive value and never return it when the configuration is read.
 - A standby node forwards every request that writes or calls the provider. A read, merge and write runs in a transaction or under a lock.
-- Before you push: `gofmt -l .` prints nothing, `go vet ./...` and `go test -race ./...` pass.
+- Before you push: `gofmt -l .` prints nothing, `go vet ./...`, `golangci-lint run ./...` and `go test -race ./...` pass.
