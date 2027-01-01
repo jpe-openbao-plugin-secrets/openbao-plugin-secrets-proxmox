@@ -34,17 +34,7 @@ func TestOpenBaoMounts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pluginName := "openbao-plugin-secrets-proxmox"
-	binary := filepath.Join(dir, pluginName)
-	build := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd")
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build: %v: %s", err, output)
-	}
-	content, err := os.ReadFile(binary)
-	if err != nil {
-		t.Fatal(err)
-	}
-	digest := sha256.Sum256(content)
+	pluginName, digest := buildIntegrationPlugin(t, ctx, dir)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -73,17 +63,8 @@ func TestOpenBaoMounts(t *testing.T) {
 	defer readyCancel()
 	ticker := time.NewTicker(100 * time.Millisecond)
 	defer ticker.Stop()
-	for {
-		if _, err := client.Sys().HealthWithContext(readyCtx); err == nil {
-			break
-		}
-		select {
-		case <-readyCtx.Done():
-			t.Fatal("local OpenBao server did not become ready")
-		case <-ticker.C:
-		}
-	}
-	if err := client.Sys().RegisterPluginWithContext(ctx, &api.RegisterPluginInput{Name: pluginName, Type: api.PluginTypeSecrets, Command: pluginName, SHA256: fmt.Sprintf("%x", digest)}); err != nil {
+	waitForOpenBao(t, readyCtx, client, ticker)
+	if err := client.Sys().RegisterPluginWithContext(ctx, &api.RegisterPluginInput{Name: pluginName, Type: api.PluginTypeSecrets, Command: pluginName, SHA256: digest}); err != nil {
 		t.Fatal(err)
 	}
 	first := newLifecycleFixture(t)
@@ -266,5 +247,33 @@ func TestOpenBaoMounts(t *testing.T) {
 	}
 	if second.tokenCount() != 0 {
 		t.Fatal("final unmount did not delete its leased PVE token")
+	}
+}
+
+func buildIntegrationPlugin(t *testing.T, ctx context.Context, dir string) (string, string) {
+	t.Helper()
+	const pluginName = "openbao-plugin-secrets-proxmox"
+	binary := filepath.Join(dir, pluginName)
+	if output, err := exec.CommandContext(ctx, "go", "build", "-o", binary, "./cmd").CombinedOutput(); err != nil {
+		t.Fatalf("build: %v: %s", err, output)
+	}
+	content, err := os.ReadFile(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pluginName, fmt.Sprintf("%x", sha256.Sum256(content))
+}
+
+func waitForOpenBao(t *testing.T, ctx context.Context, client *api.Client, ticker *time.Ticker) {
+	t.Helper()
+	for {
+		if _, err := client.Sys().HealthWithContext(ctx); err == nil {
+			return
+		}
+		select {
+		case <-ctx.Done():
+			t.Fatal("local OpenBao server did not become ready")
+		case <-ticker.C:
+		}
 	}
 }
