@@ -3,7 +3,7 @@ type: reference
 title: Proxmox engine API
 description: Paths, fields, operations, and example responses for the Proxmox secrets engine.
 tags: [openbao, proxmox, api]
-timestamp: 2026-12-29T00:00:00Z
+timestamp: 2027-01-01T00:00:00Z
 ---
 
 Examples use `proxmox` as the mount path. Replace example identities and names
@@ -20,10 +20,10 @@ Fields accepted on create and update:
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `endpoint` | string | HTTPS Proxmox API URL. Required when creating configuration. |
+| `endpoint` | string | HTTPS Proxmox API URL. Required when creating configuration. A change needs `token_secret` in the same request. |
 | `token_id` | string | Management token ID in `user@realm!token` form. Required when creating configuration. |
 | `token_secret` | string | Management token secret. Required when creating configuration and omitted from reads. |
-| `ca_cert` | string | Optional PEM CA certificates, in addition to system roots. Supply a file with `ca_cert=@/path/to/ca.pem`. |
+| `ca_cert` | string | Optional PEM CA certificates added to system roots; `@/path/to/ca.pem` reads a file. A change needs `token_secret` in the same request. |
 | `timeout` | duration | Request timeout from `1s` through `30s`; defaults to `30s`. |
 
 ```sh

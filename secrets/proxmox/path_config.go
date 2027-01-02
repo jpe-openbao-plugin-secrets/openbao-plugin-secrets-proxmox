@@ -28,10 +28,10 @@ func pathConfig(b *backend) *framework.Path {
 	return &framework.Path{
 		Pattern: "config$",
 		Fields: map[string]*framework.FieldSchema{
-			"endpoint":     {Type: framework.TypeString, Description: "HTTPS Proxmox endpoint, optionally ending in /api2/json."},
+			"endpoint":     {Type: framework.TypeString, Description: "HTTPS Proxmox endpoint, optionally ending in /api2/json. A change needs token_secret in the same request."},
 			"token_id":     {Type: framework.TypeString, Description: "Dedicated management token ID: user@realm!token."},
 			"token_secret": {Type: framework.TypeString, Description: "Management token secret; write-only.", DisplayAttrs: &framework.DisplayAttributes{Sensitive: true}},
-			"ca_cert":      {Type: framework.TypeString, Description: "Optional PEM CA certificates in addition to system roots."},
+			"ca_cert":      {Type: framework.TypeString, Description: "Optional PEM CA certificates in addition to system roots. A change needs token_secret in the same request."},
 			"timeout":      {Type: framework.TypeDurationSecond, Default: int(maxPVERequestTimeout / time.Second), Description: "Request timeout, between 1s and 30s."},
 		},
 		Operations: map[logical.Operation]framework.OperationHandler{
@@ -140,6 +140,9 @@ func (b *backend) configWrite(ctx context.Context, req *logical.Request, d *fram
 	}
 	if err := cfg.validate(); err != nil {
 		return logical.ErrorResponse("%s", err), nil
+	}
+	if _, ok := d.Raw["token_secret"]; !ok && previous != nil && (previous.Endpoint != cfg.Endpoint || previous.CACert != cfg.CACert) {
+		return logical.ErrorResponse("a change of endpoint or ca_cert needs token_secret in the same request"), nil
 	}
 	if previous != nil && (previous.Endpoint != cfg.Endpoint || managementUser(previous.TokenID) != managementUser(cfg.TokenID)) {
 		roles, err := req.Storage.List(ctx, "roles/")
