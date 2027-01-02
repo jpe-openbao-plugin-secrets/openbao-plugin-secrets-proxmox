@@ -66,7 +66,7 @@ func (f *lifecycleFixture) serve(w http.ResponseWriter, r *http.Request) {
 	if f.failCount > 0 && r.Method == f.failMethod && (f.failPath == "" || strings.HasPrefix(path, f.failPath)) {
 		f.failCount--
 		w.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprint(w, f.secret)
+		_, _ = fmt.Fprint(w, f.secret)
 		return
 	}
 	var data interface{}
@@ -171,7 +171,8 @@ func (f *lifecycleFixture) serve(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	case path == "/access/roles":
-		if r.Method == http.MethodGet {
+		switch r.Method {
+		case http.MethodGet:
 			roles := pve.Roles{}
 			for id := range f.roles {
 				roles = append(roles, &pve.Role{RoleID: id})
@@ -180,7 +181,7 @@ func (f *lifecycleFixture) serve(w http.ResponseWriter, r *http.Request) {
 				roles = append(roles, nil)
 			}
 			data = roles
-		} else if r.Method == http.MethodPost {
+		case http.MethodPost:
 			var role map[string]string
 			if err := json.NewDecoder(r.Body).Decode(&role); err != nil || f.roles[role["roleid"]] != nil {
 				w.WriteHeader(http.StatusBadRequest)
@@ -191,7 +192,7 @@ func (f *lifecycleFixture) serve(w http.ResponseWriter, r *http.Request) {
 				privileges[privilege] = true
 			}
 			f.roles[role["roleid"]] = privileges
-		} else {
+		default:
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}
@@ -207,9 +208,10 @@ func (f *lifecycleFixture) serve(w http.ResponseWriter, r *http.Request) {
 			data = f.roles[id]
 		}
 	case path == "/access/acl":
-		if r.Method == http.MethodGet {
+		switch r.Method {
+		case http.MethodGet:
 			data = f.acl
-		} else if r.Method == http.MethodPut {
+		case http.MethodPut:
 			var options pve.ACLOptions
 			if err := json.NewDecoder(r.Body).Decode(&options); err != nil {
 				w.WriteHeader(http.StatusBadRequest)
@@ -229,7 +231,7 @@ func (f *lifecycleFixture) serve(w http.ResponseWriter, r *http.Request) {
 				kept = append(kept, &pve.ACL{Path: options.Path, RoleID: options.Roles, Type: kind, UGID: principal, Propagate: options.Propagate})
 			}
 			f.acl = kept
-		} else {
+		default:
 			w.WriteHeader(http.StatusMethodNotAllowed)
 			return
 		}

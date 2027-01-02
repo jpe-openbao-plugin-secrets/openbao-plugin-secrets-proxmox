@@ -5,6 +5,7 @@ builds:
     binary: openbao-plugin-secrets-proxmox
     env:
       - CGO_ENABLED=0
+    mod_timestamp: "{{ .CommitTimestamp }}"
     flags:
       - -trimpath
     ldflags:

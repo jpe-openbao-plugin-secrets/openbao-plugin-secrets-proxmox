@@ -246,9 +246,9 @@ engines are source references for native leased secrets and revocation.
 
 ## Contributing
 
-Open a pull request against `main`. Run `gofmt -l .`, `go vet ./...`, and
+Open a pull request against `main`. Run `gofmt -l .`, `go vet ./...`, `golangci-lint run ./...`, and
 `go test -race ./...` first. CI runs the same checks, plus the OpenBao
-registration test, `govulncheck`, Markdown lint, and Nix validation.
+registration test, `govulncheck`, the OSV scan, Markdown lint, and Nix validation.
 
 ## License
 
