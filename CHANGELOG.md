@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/jpe-openbao-plugin-secrets/openbao-plugin-secrets-proxmox/compare/v0.1.0...v0.1.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* **config:** take a new endpoint only with the token secret ([#56](https://github.com/jpe-openbao-plugin-secrets/openbao-plugin-secrets-proxmox/issues/56)) ([5445fcb](https://github.com/jpe-openbao-plugin-secrets/openbao-plugin-secrets-proxmox/commit/5445fcbc69157e8b40a19924b5bbd7a843d6fcda))
+
 ## 0.1.0 (2027-01-01)
 
 
