@@ -95,7 +95,8 @@ have privilege separation enabled (`privsep=1`). Configuration reads return
 non-secret settings only. The API supports read and write at `config`; there
 is no configuration delete operation. Required values must be nonempty, and
 unknown input fields are rejected. The endpoint and management user cannot
-change while roles, managed resources, or recovery records exist.
+change while roles, managed resources, or recovery records exist. A change of
+`endpoint` or `ca_cert` needs `token_secret` in the same request.
 
 ### Roles
 

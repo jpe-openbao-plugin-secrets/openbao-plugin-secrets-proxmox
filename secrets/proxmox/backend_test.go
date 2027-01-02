@@ -351,6 +351,34 @@ func TestConfigSecretAndFailedUpdate(t *testing.T) {
 	}
 }
 
+func TestConfigEndpointChangeNeedsTheSecret(t *testing.T) {
+	f, other := newFixture(t, "test-management-secret-A"), newFixture(t, "test-management-secret-A")
+	b, s := newTestBackend(t)
+	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "config", f.configData()))
+	before, err := readConfig(context.Background(), s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range []map[string]interface{}{
+		{"endpoint": other.server.URL}, {"ca_cert": ""}, {"endpoint": other.server.URL, "token_id": "manager@pve!other"},
+	} {
+		resp := request(t, b, s, logical.UpdateOperation, "config", change)
+		if other.requests != 0 {
+			t.Errorf("the new endpoint got %d requests", other.requests)
+		}
+		requireError(t, resp, f.secret)
+		if !strings.Contains(resp.Error().Error(), "needs token_secret") {
+			t.Fatalf("%v: error is %v", change, resp.Error())
+		}
+		if after, err := readConfig(context.Background(), s); err != nil || *after != *before {
+			t.Fatalf("%v: the stored configuration changed, or: %v", change, err)
+		}
+	}
+	// The stored endpoint sent again is no change.
+	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "config", map[string]interface{}{"endpoint": f.server.URL}))
+	requireSuccess(t, request(t, b, s, logical.UpdateOperation, "config", map[string]interface{}{"endpoint": other.server.URL, "token_secret": other.secret}))
+}
+
 func TestStoredTimeoutRotationAndConfigWrites(t *testing.T) {
 	b, s, _ := setupRootRotation(t)
 	cfg, err := readConfig(context.Background(), s)

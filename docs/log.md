@@ -1,5 +1,9 @@
 # Documentation change log
 
+## 2027-01-01
+
+* **Update**: Documented that a change of `endpoint` or `ca_cert` needs `token_secret` in the same request.
+
 ## 2026-12-29
 
 * **Update**: Documented the Proxmox expiry of static tokens and the behavior on several OpenBao nodes.
