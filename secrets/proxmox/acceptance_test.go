@@ -24,7 +24,10 @@ func TestRevocationRequiresUnauthorized(t *testing.T) {
 		t.Cleanup(server.Close)
 		client := server.Client()
 		client.Transport = statusTransport{base: client.Transport}
-		_, err := client.Get(server.URL)
+		resp, err := client.Get(server.URL)
+		if resp != nil {
+			_ = resp.Body.Close()
+		}
 		if err == nil || pve.IsNotAuthorized(err) != (status == http.StatusUnauthorized) {
 			t.Errorf("unexpected revocation result for HTTP %d: %v", status, err)
 		}
