@@ -22,7 +22,7 @@ Proxmox resources.
 
 The [API reference](docs/api.md) describes every engine path. The
 [permissions guide](docs/permissions.md) lists the Proxmox privileges the
-management token needs. Local tests use TLS fixtures; the live Proxmox
+management token needs, and the OpenBao policy of a caller. Local tests use TLS fixtures; the live Proxmox
 acceptance test is opt-in through `BAO_ACC=1`.
 
 ## Build and test
@@ -61,6 +61,8 @@ bao secrets enable -path=proxmox openbao-plugin-secrets-proxmox
 This uses the OpenBao [plugin registration interface](https://openbao.org/docs/plugins/).
 The checksum ties the registration to this exact file.
 The release build sets the version reported by the plugin.
+
+To change a mount to another version, see [Upgrade the plugin](docs/upgrade.md).
 
 ## Usage
 
