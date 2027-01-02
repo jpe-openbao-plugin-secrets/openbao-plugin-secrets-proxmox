@@ -11,7 +11,12 @@ linters:
       - path: openbao_(cluster|integration)_test\.go$
         linters: [gosec]
         text: "^(G204|G304|G702):"
-      # tokenPrefix is a storage path, and the tests hold made-up token secrets.
-      - path: (path_creds|_test)\.go$
+      # The tests hold made-up token secrets.
+      - path: _test\.go$
         linters: [gosec]
         text: "^G101:"
+      # tokenPrefix is a storage path and tokenWALKind names a kind of log entry.
+      - path: path_creds\.go$
+        linters: [gosec]
+        text: "^G101:"
+        source: '^const (tokenPrefix = "managed/tokens/"|tokenWALKind = "proxmox-token")$'
