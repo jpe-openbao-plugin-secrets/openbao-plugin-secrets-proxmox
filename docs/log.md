@@ -2,6 +2,7 @@
 
 ## 2027-01-01
 
+* **Update**: Documented the policy of a caller and the upgrade of the plugin on a mount.
 * **Update**: Documented that a change of `endpoint` or `ca_cert` needs `token_secret` in the same request.
 
 ## 2026-12-29

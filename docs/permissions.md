@@ -1,9 +1,9 @@
 ---
 type: reference
 title: Proxmox permissions
-description: Provider API routes and permissions used by the Proxmox secrets engine.
+description: Provider API routes and permissions used by the Proxmox secrets engine, and the policy of a caller.
 tags: [openbao, proxmox, permissions]
-timestamp: 2026-12-29T00:00:00Z
+timestamp: 2027-01-01T00:00:00Z
 ---
 
 The management token must use privilege separation. The routes below are the
@@ -69,3 +69,18 @@ creates a user.
 The API viewer does not state the exact privilege required for `GET
 /access/acl`; that requirement is not verified here. Keep the documented
 `Permissions.Modify` grant scoped to paths the engine manages.
+
+## Policy of a caller
+
+A caller needs `read` on the one role it uses, and nothing else of this engine:
+
+```hcl
+path "proxmox/creds/reader" {
+  capabilities = ["read"]
+}
+```
+
+A caller of a static role needs `read` on `proxmox/static-creds/<name>` instead.
+
+Give the right to write `config`, `roles/*` and `static-roles/*` to administrators only. The `default` policy of OpenBao already
+lets a caller renew its own lease.
